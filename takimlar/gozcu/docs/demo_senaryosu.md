@@ -1,0 +1,32 @@
+# Demo videosu senaryosu
+
+Şartlar (şartname md. 5): 30–90 saniye, kesintisiz ve kurgusuz tek çekim; kart, düzenek ve canlı
+çalışma görünür; gerçek ortam, gerçek zaman; YouTube'da liste dışı ya da herkese açık. Anlatım ya da
+altyazı eklenebilir. Hedef süre: 70 saniye.
+
+## Düzenek
+
+- Kart + karta bağlı kamera, pencere kenarında; kamera sokağa / otoparka bakar (yüksekten bakış).
+- Yanında dizüstü bilgisayar: tarayıcıda `http://<kart-adresi>:8080` (kartın canlı yayını) ve bir
+  terminal (karta SSH).
+- Çekim tek elde telefonla, hiç durdurmadan yapılır.
+
+## Akış
+
+| Saniye | Görüntü | Söylenen / altyazı |
+|---|---|---|
+| 0–10 | Kart yakından: üzerindeki yazı, kamera kablosu, güç. | "T3 Gemstone O1, kamera doğrudan karta bağlı. Çıkarımın tamamı kartta." |
+| 10–20 | Terminal: `canli.py` başlatılır; "HIZLANDIRICI" yazısı ve sağlayıcı listesi görünür. | "Model kartın hızlandırıcısında çalışıyor." |
+| 20–50 | Telefon, pencereden görünen gerçek sokak ile ekrandaki kutulu görüntüyü aynı karede gösterir; geçen araç ve yayalar kutulanır, ekrandaki kare/sn sayısı okunur. | "Görüntü canlı; şu an geçen araç ve insanlar." |
+| 50–62 | Kameranın önüne el sallanır ya da kamera hafifçe çevrilir; ekrandaki görüntü aynı anda değişir. | "Kayıt değil, canlı görüntü; bu sahne test setinde de eğitimde de yok." |
+| 62–70 | Ağ kablosu çekilir ya da `ip route` ile internet olmadığı gösterilir; tespit sürer. | "İnternet yok, kart kendi başına çalışıyor." |
+
+## Dikkat
+
+- Kişisel veri: yüz ve plaka seçilemeyecek uzaklıkta kalmalı; gerekirse kamera daha yukarıdan baksın.
+  Çekimde yakın plandan kişi görünürse o çekim kullanılmaz (kurgu yasak olduğu için bulanıklaştırma
+  yapılamaz, yeniden çekilir).
+- Yedek sahne (sokak uygun değilse ya da hava karanlıksa): kamera, üzerinde oyuncak arabalar ve
+  figürler bulunan bir masaya yukarıdan bakar. Bu durumda başarı düşebilir; önceden denenmeli.
+- Hızlandırıcı çalışmıyorsa videoda "CPU" yazısı görünür; bunu gizlemeyin, README'ye de aynısını yazın.
+- En az 3 deneme çekilir, en temizi yüklenir.

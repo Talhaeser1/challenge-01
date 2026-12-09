@@ -1,0 +1,30 @@
+# training/
+
+Eğitim sonrası dönüştürme ve derleme betikleri.
+
+| Dosya | Nerede çalışır | Ne yapar |
+|---|---|---|
+| `disa_aktar.py` | Bilgisayar (PyTorch + Ultralytics) | Eğitilmiş `.pt` ağırlığını ONNX'e çevirir. `--uc ham6`: kutu çözme modelin dışında bırakılır, model 6 ham özellik haritası verir. SPPF içindeki 5×5 havuz, eşdeğeri olan iki 3×3 havuzla değiştirilir. |
+| `derle_tidl.py` | x86-64 Linux, Ubuntu 22.04, Python 3.10 | ONNX'i edgeai-tidl-tools 11_00_06_00 ile 8 bit nicemleyip `model/yapitlar/` klasörünü üretir. |
+| `yolo26n_dikkatsiz.yaml` | — | Yedek mimari: YOLO26n'in dikkat katmanları evrişimle değiştirilmiş hali (hızlandırıcıya tümüyle sığması için). |
+
+## Adımlar
+
+```bash
+# 1) ONNX (bilgisayarda)
+python training/disa_aktar.py --agirlik AGIRLIK.pt --cikti model --boyut 736 1280 --opset 17 --uc ham6
+
+# 2) TIDL derlemesi (x86 Linux; bir kez kurulum)
+git clone -b 11_00_06_00 --depth 1 https://github.com/TexasInstruments/edgeai-tidl-tools.git
+cd edgeai-tidl-tools && export SOC=am67a && source ./setup.sh && cd ..
+python3 training/derle_tidl.py --model model/model.onnx --kalibrasyon KALIBRASYON_KLASORU --cikti model/yapitlar
+```
+
+Kalibrasyon görüntüleri eğitim kümesinden alınır; `test-seti/` görüntüleri kalibrasyonda kullanılmaz.
+
+Derleme sürümü neden 11_00_06_00: kartta C7x ürün yazılımı 11_00_00_00 olduğu için yarışma forumunda
+yetkililer bu etiketi ve `advanced_options:c7x_firmware_version = 11_00_00_00` seçeneğini önerdi
+(betikte varsayılan).
+
+Dikkat katmanları hızlandırıcıda çalışmazsa: `--yasakli MatMul,Softmax` ile bu işleçler CPU'ya
+bırakılarak derlenebilir; hız yetmezse `yolo26n_dikkatsiz.yaml` ile yeniden ince ayar yapılır.

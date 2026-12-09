@@ -1,0 +1,1 @@
+# Sistem paketi gerekmiyor. (Her satırda bir paket, sürümüyle: paket=sürüm.)
