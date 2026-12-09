@@ -4,6 +4,8 @@ Eğitim sonrası dönüştürme ve derleme betikleri.
 
 | Dosya | Nerede çalışır | Ne yapar |
 |---|---|---|
+| `egit_yolo26n.py` | Bilgisayar (Ultralytics, NVIDIA GPU) | YOLO26n eğitim aşamaları (1, 2 ve NOMAD denemesi 3); ayarlar dosyanın başında. |
+| `yolox/` | Bilgisayar (YOLOX 0.3.0, Apache-2.0) | Lisans yedeği YOLOX-nano: `yolo2coco.py` YOLO listesini COCO JSON'a çevirir, `yolox_exp_gozcu.py` deney tanımı (ReLU, 736×1280, erken durdurma). |
 | `disa_aktar.py` | Bilgisayar (PyTorch + Ultralytics) | Eğitilmiş `.pt` ağırlığını ONNX'e çevirir. `--uc ham6`: kutu çözme modelin dışında bırakılır, model 6 ham özellik haritası verir. SPPF içindeki 5×5 havuz, eşdeğeri olan iki 3×3 havuzla değiştirilir. |
 | `derle_tidl.py` | x86-64 Linux, Ubuntu 22.04, Python 3.10 | ONNX'i edgeai-tidl-tools 11_00_06_00 ile 8 bit nicemleyip `model/yapitlar/` klasörünü üretir. |
 | `yolo26n_dikkatsiz.yaml` | — | Yedek mimari: YOLO26n'in dikkat katmanları evrişimle değiştirilmiş hali (hızlandırıcıya tümüyle sığması için). |
