@@ -57,7 +57,20 @@ Aşağıdaki doğrulama sonuçları model seçimi için kullanılmıştır; bağ
 
 8 bit benzetim bilgisayarda yapılmıştır; kart ölçümü değildir. Değerler model seçimi doğrulama verisinden geldiğinden bağımsız yarışma test sonucu olarak yorumlanmamalıdır. Kart üstünde doğruluk, hız ve gecikme: Kart üstünde ölçülecek (henüz ölçülmedi).
 
-Daha önceki 324 karelik model seçimi doğrulamasında, tam kare karşılaştırmalarında insan AP'sinin küçük ve orta boy insanlarda daha düşük olduğu görülmüştür. Yarışma test kümesi sonuçları `test-seti/README.md`'ye bakın.
+Daha önceki 324 karelik model seçimi doğrulamasında, tam kare karşılaştırmalarında insan AP'sinin küçük ve orta boy insanlarda daha düşük olduğu görülmüştür.
+
+### Bağımsız test seti (NOMAD, 100 kare, yalnız insan)
+
+Test seti eğitimde ve model seçiminde hiç kullanılmamış 25 kişiden oluşur (ayrıntı: `test-seti/README.md`). Ölçüm bilgisayarda, float ONNX ile `src/degerlendir.py --cihaz cpu` komutuyla yapıldı; kart ölçümü değildir.
+
+| İrtifa | Kare | İnsan kutusu | İnsan AP@0.5 | Duyarlılık (eşik 0,25) |
+|---|---:|---:|---:|---:|
+| 30 m | 28 | 28 | 0,546 | 0,536 |
+| 50 m | 48 | 48 | 0,060 | 0,063 |
+| 70 m | 24 | 27 | 0,009 | 0,037 |
+| **Tümü** | **100** | **103** | **0,129** | **0,185** |
+
+Bu sonuç zayıftır ve nedeni bellidir: eğitim verisinde (VisDrone, Okutama) yatan, oturan ve bitki arasında kısmen gizlenmiş, 50–70 m'den görülen insan yok denecek kadar azdır. Bu yüzden 30 m'de model kişilerin yarısını bulurken 50 m ve üstünde neredeyse hiçbirini bulamıyor. Bir sonraki adım, test setindeki 25 kişiden tamamen ayrı NOMAD kişileriyle (kişi bazında bölme) ince ayar yapmaktır.
 
 ## Demo videosu
 
@@ -78,6 +91,6 @@ Claude, ChatGPT ve DeepSeek; kod yazımı, deney planlama, hata ayıklama, belge
 - **Üyeler:** Takım üyeleri başvuru formunda.
 - **Lisans:** Depo kodu MIT lisanslıdır; ayrıntı için [LICENSE](LICENSE) dosyasına bakın.
 - **Model ağırlıkları:** Ultralytics YOLO26n'den ince ayarlandı; Ultralytics'in lisans sayfasına göre eğitilmiş modeller AGPL-3.0 lisanslıdır. AGPL kabul edilmezse aynı veriyle eğitilen Apache-2.0 lisanslı YOLOX-nano modeline geçilecek; eğitim betikleri `training/` altındadır.
-- **Veri lisansları:** VisDrone ve Okutama-Action lisansları kaynak sayfalarında doğrulanacak.
+- **Veri lisansları:** Test seti NOMAD'dan alınmıştır (CC BY 4.0, atıf `test-seti/README.md` içinde). Eğitim verisi (VisDrone-DET, Okutama-Action) depoda paylaşılmaz; yalnız eğitimde kullanılmıştır ve kendi kaynaklarının koşullarına tabidir.
 - **Diğer yazılımlar:** ONNX Runtime (MIT), OpenCV (Apache-2.0), NumPy (BSD-3-Clause), TI edgeai-tidl-tools (TI lisans koşulları).
 

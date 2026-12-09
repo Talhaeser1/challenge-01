@@ -5,10 +5,30 @@ Biçim: nesne tespiti ([Test Seti Biçimleri](https://docs.t3gemstone.org/tr/com
 ```
 test-seti/
 ├── siniflar.txt        tasit, insan (0'dan başlar)
-├── goruntuler/         kare_0001.jpg ...
-└── etiketler/          kare_0001.txt  (sinif x_merkez y_merkez genislik yukseklik; 0–1 arası)
+├── goruntuler/         100 kare, 1920x1080 JPEG
+├── etiketler/          aynı adla .txt (sinif x_merkez y_merkez genislik yukseklik; 0–1 arası)
+└── kaynak.csv          her karenin özgün dosya adı, Drive kimliği, irtifası, kutu sayısı, görünürlük
 ```
 
-`[KARAR / KART GELİNCE: görüntüler henüz eklenmedi.]` Plan `docs/test_seti_plani.md` içinde:
-kendi çekimimiz, eğitimde ve model seçiminde hiç kullanılmamış, yüzler ve plakalar seçilemeyecek
-uzaklıkta ya da bulanıklaştırılmış kareler.
+## Kaynak ve lisans
+
+Kareler **NOMAD** veri setinden alındı (yüksekten arama-kurtarma, insansız hava aracı görüntüsü):
+A. M. Russell Bernal, W. Scheirer, J. Cleland-Huang, "NOMAD: A Natural, Occluded, Multi-Scale
+Aerial Dataset, for Emergency Response Scenarios", WACV 2024, s. 8584–8595.
+Kaynak: https://github.com/ArtRuss/NOMAD — lisans: **CC BY 4.0**
+(https://creativecommons.org/licenses/by/4.0/). Değişiklikler: görüntüler 5472x3078'den 1920x1080'e küçültüldü; COCO
+kutuları YOLO biçimine çevrildi; NOMAD'ın tek sınıfı (kişi) bizim `insan` (1) sınıfımıza eşlendi.
+
+## Nasıl seçildi
+
+- 25 farklı kişi (NOMAD aktör listesinde her 4. aktör, Actor001'den başlayarak), kişi başına 4 kare,
+  toplam 100 kare, 103 insan kutusu.
+- İrtifa: 30 m (28 kare), 50 m (48 kare), 70 m (24 kare).
+- Kişiler yürürken, otururken, yatarken ve kısmen gizlenmiş hâlde; görünürlük %10–%100.
+- Bu 25 kişinin hiçbir karesi eğitimde ve model seçiminde **kullanılmaz** (bölme: kişi bazında).
+- Yüzler bu uzaklıkta seçilemez; kişiler veri setinin gönüllü aktörleridir.
+
+## Sınırlama
+
+Set yalnız `insan` sınıfı içerir; `tasit` için AP bu sette ölçülmez (etiket sayısı 0).
+Taşıt başarısı README'deki doğrulama sonuçlarında ayrıca verilir.
