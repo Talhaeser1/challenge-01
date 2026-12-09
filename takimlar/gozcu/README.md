@@ -22,7 +22,7 @@ Referans yazılım ortamı T3 Gemstone OS Minimal v2026.1 (Ubuntu 22.04) ve t3-g
 ```bash
 sudo apt update
 sudo apt install t3-gem-o1-edgeai git
-git clone https://github.com/Talhaeser1/challenge-01.git
+git clone https://github.com/<kullanici-adi>/<fork-adi>.git
 cd challenge-01
 source /opt/t3-edgeai-env
 sudo -E python3 takimlar/gozcu/src/canli.py --kamera 0
@@ -43,7 +43,7 @@ Test seti değerlendirmesi için depo kökünde `sudo python3 olcum/calistir.py 
 - **TIDL derleme:** edgeai-tidl-tools 11_00_06_00 ve c7x_firmware 11_00_00_00 kullanıldı. 360/360 düğüm C7x'te, CPU'da 0 düğüm; tek alt çizge. Bu derleme sonucu bilgisayarda alınmıştır, kart üstü çalışma doğrulaması değildir.
 - **Kart üstü hız ve gecikme:** Kart üstünde ölçülecek (henüz ölçülmedi).
 - **Ön işleme ve son işleme:** Görüntü ön işleme, kutu çözme ve çizim CPU'da yürütülür; model grafiğinin derlenmiş düğümleri C7x'te çalışacak şekilde hazırlanmıştır.
-- **Üçüncü taraf model:** Ultralytics YOLO26n'den ince ayarlandı. Ultralytics lisans sayfası eğitilmiş modellerin de AGPL-3.0 lisanslı olduğunu belirtir. AGPL kabul edilmezse aynı veriyle eğitilen Apache-2.0 lisanslı YOLOX-nano modeline geçilecek (eğitim betikleri `training/` altında).
+- **Üçüncü taraf model:** Ultralytics YOLO26n'den ince ayarlandı; ağırlıklar AGPL-3.0 lisanslıdır (ayrıntı: Takım ve lisans). Apache-2.0 lisanslı YOLOX-nano yedeği eğitilmektedir; eğitim betikleri `training/` altındadır.
 
 ## Sonuçlar
 
@@ -74,7 +74,7 @@ Bu sonuç zayıftır ve nedeni bellidir: eğitim verisinde (VisDrone, Okutama) y
 
 ## Demo videosu
 
-Demo videosu henüz yayımlanmadı; çekim akışı `docs/demo_senaryosu.md` dosyasındadır. Planlanan akış `docs/demo_senaryosu.md` dosyasındadır.
+Demo videosu kart geldikten sonra kesintisiz tek çekimle (30–90 sn) kaydedilecek ve bağlantısı buraya eklenecek. Çekim akışı `docs/demo_senaryosu.md` dosyasındadır.
 
 ## Bu yarışmadaki katkı
 
@@ -87,10 +87,13 @@ Claude, ChatGPT ve DeepSeek; kod yazımı, deney planlama, hata ayıklama, belge
 ## Takım ve lisans
 
 - **Takım:** gozcu (klasör: `takimlar/gozcu/`).
-- **GitHub deposu:** [Talhaeser1/challenge-01](https://github.com/Talhaeser1/challenge-01).
+- **GitHub deposu:** takımın `challenge-01` fork'u (bağlantı başvuru formunda).
 - **Üyeler:** Takım üyeleri başvuru formunda.
 - **Lisans:** Depo kodu MIT lisanslıdır; ayrıntı için [LICENSE](LICENSE) dosyasına bakın.
-- **Model ağırlıkları:** Ultralytics YOLO26n'den ince ayarlandı; Ultralytics'in lisans sayfasına göre eğitilmiş modeller AGPL-3.0 lisanslıdır. AGPL kabul edilmezse aynı veriyle eğitilen Apache-2.0 lisanslı YOLOX-nano modeline geçilecek; eğitim betikleri `training/` altındadır.
-- **Veri lisansları:** Test seti NOMAD'dan alınmıştır (CC BY 4.0, atıf `test-seti/README.md` içinde). Eğitim verisi (VisDrone-DET, Okutama-Action) depoda paylaşılmaz; yalnız eğitimde kullanılmıştır ve kendi kaynaklarının koşullarına tabidir.
+- **Model ağırlıkları:** `model/` altındaki ağırlıklar Ultralytics YOLO26n'den ince ayarlanmıştır ve Ultralytics'in lisans sayfasına göre **AGPL-3.0** lisanslıdır; depo kodunun MIT lisansı bu ağırlıkları kapsamaz. Apache-2.0 lisanslı YOLOX-nano ile ikinci bir model aynı veriyle eğitilmektedir; başarımı yeterli olursa teslim modeli o olacak ve bu satır güncellenecek.
+- **Veri lisansları:**
+  - Test seti: NOMAD, CC BY 4.0 (atıf `test-seti/README.md` içinde).
+  - Eğitim: VisDrone-DET (AISKYEYE ekibi, Tianjin Üniversitesi). Resmi GitHub sayfasında açık bir lisans metni yoktur; veri akademik araştırma amacıyla kullanılmış ve depoda paylaşılmamıştır.
+  - Eğitim: Okutama-Action. Resmi indirme formuna göre yalnız akademik araştırma içindir, yeniden dağıtılamaz ve ticari kullanılamaz. Veri yalnız eğitimde kullanılmış, depoda paylaşılmamıştır.
 - **Diğer yazılımlar:** ONNX Runtime (MIT), OpenCV (Apache-2.0), NumPy (BSD-3-Clause), TI edgeai-tidl-tools (TI lisans koşulları).
 

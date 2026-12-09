@@ -37,8 +37,8 @@ def etiket_oku(yol: Path, gen: int, yuk: int):
     """YOLO etiket dosyasını (N, 5) dizisine çevirir: sinif, x1, y1, x2, y2 (piksel)."""
     satirlar = []
     if not yol.is_file():
-        print(f"UYARI: etiket dosyası eksik, boş kabul ediliyor: {yol}", file=sys.stderr)
-        return np.zeros((0, 5), np.float32)
+        # Nesnesiz karede de boş .txt bulunmalı; eksik dosya sessizce yanlış sonuç üretmesin.
+        etiket_hatasi(f"HATA: etiket dosyası eksik (nesnesiz kare için boş .txt koyun): {yol}")
     for no, satir in enumerate(yol.read_text(encoding="utf-8").splitlines(), 1):
         p = satir.split()
         if len(p) != 5:
