@@ -14,12 +14,14 @@
 #
 # İsteğe bağlı değişken: CIHAZ=oto|tidl|cpu (varsayılan oto). "tidl" verilirse hızlandırıcı
 # kullanılamadığında betik hata ile durur; "cpu" yalnız CPU karşılaştırması içindir.
+# PARCA=0|2 (varsayılan 0): 2 verilirse tam kareye ek 2x2 örtüşen parça işlenir (uzak, küçük insanlar).
 set -euo pipefail
 
 TAKIM_DIZINI="${TAKIM_DIZINI:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 TEST_SETI="${TEST_SETI:-$TAKIM_DIZINI/test-seti}"
 CIKTI_DIZINI="${CIKTI_DIZINI:-$TAKIM_DIZINI/cikti}"
 CIHAZ="${CIHAZ:-oto}"
+PARCA="${PARCA:-0}"
 PYTHON="${PYTHON:-python3}"
 
 mkdir -p "$CIKTI_DIZINI"
@@ -29,5 +31,5 @@ cd "$TAKIM_DIZINI"
     --test-seti "$TEST_SETI" \
     --model model/model.onnx \
     --yapitlar model/yapitlar \
-    --cihaz "$CIHAZ" \
+    --cihaz "$CIHAZ"     --parca "$PARCA" \
     --sonuc "$CIKTI_DIZINI/sonuc.json"

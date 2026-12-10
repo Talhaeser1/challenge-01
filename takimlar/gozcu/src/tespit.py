@@ -102,8 +102,12 @@ def bastir(kutular, puanlar, siniflar, iou_esigi: float = 0.7, en_cok: int = 300
 class Tespitci:
     """ONNX Runtime oturumu. Kartta TIDL hızlandırıcısını, bilgisayarda CPU'yu kullanır."""
 
-    def __init__(self, model_yolu: str, yapit_dizini: str | None = None, cihaz: str = "oto"):
+    def __init__(self, model_yolu: str, yapit_dizini: str | None = None, cihaz: str = "oto", parca: int = 0,
+                 ortusme: float = 0.2):
+        """parca: 0 ya da 1 yalnız tam kare; n >= 2 tam kareye ek olarak n x n örtüşen parça (uzak, küçük insanlar için)."""
         import onnxruntime as ort
+
+        self.parca, self.ortusme = int(parca), float(ortusme)
 
         mevcut = ort.get_available_providers()
         secenek = ort.SessionOptions()
@@ -139,9 +143,57 @@ class Tespitci:
     def calistir(self, tensor: np.ndarray):
         return self.oturum.run(self.cikis_adlari, {self.giris_adi: tensor})
 
+    def _parca_pencereleri(self, w: int, h: int):
+        """n x n örtüşen parça: (x0, y0, x1, y1). Komşu parçalar 'ortusme' oranında üst üste biner."""
+        n, o = self.parca, self.ortusme
+        pw, ph = w / (n - (n - 1) * o), h / (n - (n - 1) * o)
+        for i in range(n):
+            for j in range(n):
+                x0, y0 = int(round(j * pw * (1 - o))), int(round(i * ph * (1 - o)))
+                yield x0, y0, min(w, int(round(x0 + pw))), min(h, int(round(y0 + ph)))
+
+    def _tek_pencere(self, bgr: np.ndarray, esik: float):
+        tuval, oran, sol, ust = harf_kutusu(bgr, self.yuk, self.gen)
+        kutular, puanlar, siniflar = coz(self.calistir(tensore(tuval)), self.adimlar, esik)
+        if len(kutular):
+            kutular[:, [0, 2]] = (kutular[:, [0, 2]] - sol) / oran
+            kutular[:, [1, 3]] = (kutular[:, [1, 3]] - ust) / oran
+        return kutular, puanlar, siniflar
+
+    def _parcali_tespit(self, bgr, esik, en_cok, on_sinir, iou_esigi=0.5, kenar=2.0):
+        """Tam kare + n x n parça; parça kenarına değen (kesilmiş) kutular atılır, kalanlar NMS ile birleşir."""
+        t0 = time.perf_counter()
+        h, w = bgr.shape[:2]
+        parcalar = [self._tek_pencere(bgr, esik)]
+        for x0, y0, x1, y1 in self._parca_pencereleri(w, h):
+            k, p, s = self._tek_pencere(bgr[y0:y1, x0:x1], esik)
+            if len(k):
+                k[:, [0, 2]] += x0
+                k[:, [1, 3]] += y0
+                ic = (((k[:, 0] > x0 + kenar) | (x0 == 0)) & ((k[:, 2] < x1 - kenar) | (x1 == w)) &
+                      ((k[:, 1] > y0 + kenar) | (y0 == 0)) & ((k[:, 3] < y1 - kenar) | (y1 == h)))
+                k, p, s = k[ic], p[ic], s[ic]
+            parcalar.append((k, p, s))
+        kutular = np.concatenate([k for k, _, _ in parcalar])
+        puanlar = np.concatenate([p for _, p, _ in parcalar])
+        siniflar = np.concatenate([s for _, _, s in parcalar])
+        if len(puanlar) > on_sinir:
+            ilk = np.argpartition(-puanlar, on_sinir)[:on_sinir]
+            kutular, puanlar, siniflar = kutular[ilk], puanlar[ilk], siniflar[ilk]
+        sec = bastir(kutular, puanlar, siniflar, iou_esigi, en_cok)
+        kutular, puanlar, siniflar = kutular[sec], puanlar[sec], siniflar[sec]
+        if len(kutular):
+            kutular[:, [0, 2]] = np.clip(kutular[:, [0, 2]], 0, w)
+            kutular[:, [1, 3]] = np.clip(kutular[:, [1, 3]], 0, h)
+        t = (time.perf_counter() - t0) * 1e3
+        # parçalı modda ön/son işleme model çağrılarıyla iç içe; tamamı toplam süreye yazılır
+        return kutular, puanlar, siniflar, {"on_isleme_ms": 0.0, "model_ms": t, "son_isleme_ms": 0.0, "toplam_ms": t}
+
     def tespit(self, bgr: np.ndarray, esik: float = 0.25, en_cok: int = 300, iou_esigi: float = 0.7,
                on_sinir: int = 2000):
         """Bir kare için tespit. Döndürür: (kutular Nx4 özgün piksel, puanlar, siniflar, süreler sözlüğü)."""
+        if self.parca >= 2:
+            return self._parcali_tespit(bgr, esik, en_cok, max(on_sinir, 3000))
         t0 = time.perf_counter()
         tuval, oran, sol, ust = harf_kutusu(bgr, self.yuk, self.gen)
         tensor = tensore(tuval)

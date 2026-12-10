@@ -63,12 +63,14 @@ Daha önceki 324 karelik model seçimi doğrulamasında, tam kare karşılaştı
 
 Test seti eğitimde ve model seçiminde hiç kullanılmamış 25 kişiden oluşur (ayrıntı: `test-seti/README.md`). Ölçüm bilgisayarda, float ONNX ile `src/degerlendir.py --cihaz cpu` komutuyla yapıldı; kart ölçümü değildir.
 
-| İrtifa | Kare | İnsan kutusu | İnsan AP@0.5 | Duyarlılık (eşik 0,25) |
-|---|---:|---:|---:|---:|
-| 30 m | 28 | 28 | 0,546 | 0,536 |
-| 50 m | 48 | 48 | 0,060 | 0,063 |
-| 70 m | 24 | 27 | 0,009 | 0,037 |
-| **Tümü** | **100** | **103** | **0,129** | **0,185** |
+| İrtifa | Kare | İnsan kutusu | AP@0.5 tam kare | AP@0.5 tam kare + 2×2 parça | Duyarlılık (eşik 0,25) tam kare → parçalı |
+|---|---:|---:|---:|---:|---:|
+| 30 m | 28 | 28 | 0,546 | 0,641 | 0,536 → 0,643 |
+| 50 m | 48 | 48 | 0,060 | 0,236 | 0,063 → 0,292 |
+| 70 m | 24 | 27 | 0,009 | 0,021 | 0,037 → 0,111 |
+| **Tümü** | **100** | **103** | **0,129** | **0,258** | **0,185 → 0,340** |
+
+**Parçalı çıkarım (`--parca 2`, `PARCA=2 ./degerlendir.sh`):** Model tam karenin yanında, kareyi %20 örtüşen 2×2 parçaya bölüp her parçayı da ayrı çalıştırır. 1920×1080'lik karede her parça modele yaklaşık 1,2 kat büyütülerek girer; uzaktaki küçük insanlar daha çok piksel kaplar. Parça kenarına değen (kesilmiş) kutular atılır, kalanlar sınıf bazında NMS ile birleştirilir. Bedeli: model bir kare için 5 kez çalışır (bilgisayar CPU'sunda kare başına yaklaşık 110 ms yerine 590–920 ms). Kartta hız kart gelince ölçülecek. Varsayılan şimdilik tam karedir (`PARCA=0`).
 
 Bu sonuç zayıftır ve nedeni bellidir: eğitim verisinde (VisDrone, Okutama) yatan, oturan ve bitki arasında kısmen gizlenmiş, 50–70 m'den görülen insan yok denecek kadar azdır. Bu yüzden 30 m'de model kişilerin yarısını bulurken 50 m ve üstünde neredeyse hiçbirini bulamıyor. Bir sonraki adım, test setindeki 25 kişiden tamamen ayrı NOMAD kişileriyle (kişi bazında bölme) ince ayar yapmaktır.
 

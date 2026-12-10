@@ -172,6 +172,7 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
     ek["hizlandirici_kullanildi"] = 1 if tespitci.hizlandirici else 0
     ek["giris_genislik"] = tespitci.gen
     ek["giris_yukseklik"] = tespitci.yuk
+    ek["parca"] = tespitci.parca
     if tahmin_dosyasi is not None:
         tahmin_dosyasi.write_text(json.dumps(tahminler, ensure_ascii=False), encoding="utf-8")
     ort = float(np.mean(toplam))
@@ -193,10 +194,12 @@ def main() -> int:
     a.add_argument("--yapitlar", type=Path, default=None, help="TIDL ile derlenmiş yapıt klasörü (kartta)")
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
     a.add_argument("--sonuc", required=True, type=Path)
+    a.add_argument("--parca", type=int, default=0,
+                   help="0: yalnız tam kare; n>=2: tam kare + n x n örtüşen parça (uzak insanlar için; model n*n+1 kez çalışır)")
     s = a.parse_args()
     yapit = str(s.yapitlar) if s.yapitlar and s.yapitlar.is_dir() else None
     baslangic = time.time()
-    tespitci = Tespitci(str(s.model), yapit, s.cihaz)
+    tespitci = Tespitci(str(s.model), yapit, s.cihaz, parca=s.parca)
     print(f"model: {s.model.name}  giriş: {tespitci.gen}x{tespitci.yuk}  sağlayıcılar: {tespitci.saglayicilar}", flush=True)
     s.sonuc.parent.mkdir(parents=True, exist_ok=True)
     sonuc = degerlendir(s.test_seti, tespitci, tahmin_dosyasi=s.sonuc.parent / "tahminler.json")

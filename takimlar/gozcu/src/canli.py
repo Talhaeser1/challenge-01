@@ -44,7 +44,8 @@ def ciz(kare, kutular, puanlar, siniflar, adlar, bilgi):
 
 
 def dongu(s):
-    tespitci = Tespitci(s.model, s.yapitlar if s.yapitlar and Path(s.yapitlar).is_dir() else None, s.cihaz)
+    tespitci = Tespitci(s.model, s.yapitlar if s.yapitlar and Path(s.yapitlar).is_dir() else None, s.cihaz,
+                        parca=s.parca)
     kaynak = int(s.kamera) if s.kamera.isdigit() else s.kamera
     kamera = cv2.VideoCapture(kaynak)
     if s.genislik:
@@ -113,6 +114,7 @@ def main() -> int:
     a.add_argument("--yapitlar", default="model/yapitlar")
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
     a.add_argument("--esik", type=float, default=0.25)
+    a.add_argument("--parca", type=int, default=0, help="0: tam kare; 2: tam kare + 2x2 parça (uzak insanlar, ~5 kat yavaş)")
     a.add_argument("--genislik", type=int, default=1280)
     a.add_argument("--yukseklik", type=int, default=720)
     a.add_argument("--port", type=int, default=8080)
