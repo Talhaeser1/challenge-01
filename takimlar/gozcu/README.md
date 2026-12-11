@@ -25,11 +25,13 @@ sudo apt install t3-gem-o1-edgeai git
 git clone https://github.com/<kullanici-adi>/<fork-adi>.git
 cd challenge-01
 source /opt/t3-edgeai-env
-sudo -E python3 takimlar/gozcu/src/canli.py --kamera 0
+sudo -E python3 takimlar/gozcu/src/canli_3280.py --kaynak imx219-ham --kip 2x2 --port 8080
 sudo python3 olcum/calistir.py --takim gozcu
 ```
 
-Test seti değerlendirmesi için depo kökünde `sudo python3 olcum/calistir.py --takim gozcu` komutu kullanılır. Canlı kamera uygulamasının kart üzerindeki doğrulaması: Kart üstünde ölçülecek (henüz ölçülmedi).
+Test seti değerlendirmesi için depo kökünde `sudo python3 olcum/calistir.py --takim gozcu` komutu kullanılır. Canlı kamera uygulamasının kart üzerindeki doğrulaması: Kart üstünde ölçülecek (henüz ölçülmedi). Kart günü adımları (kamera modu, derleme, ölçüm, demo): `docs/kart_gunu.md`.
+
+**Çıkarım kipleri** (`--kip`, değerlendirmede `KIP=`): `2x2` **varsayılan**: tam kare + %20 örtüşen 2×2 parça, kare başına 5 çıkarım. `tam`: yalnız tam kare, 1 çıkarım. `z14`: sahne seçici. Tam kare her karede çalışır, 2×2 parçalarından yalnız sahnede beklenen insan boyu küçük olanlar çalışır (`src/sahne_secici.py`; sabit kamera ve ardışık kareler için). Kartın CSI kamerası için `src/canli_3280.py`, USB kamera için `src/canli.py` kullanılır.
 
 ## Model
 
@@ -70,9 +72,28 @@ Test seti eğitimde ve model seçiminde hiç kullanılmamış 25 kişiden oluşu
 | 70 m | 24 | 27 | 0,009 | 0,021 | 0,037 → 0,111 |
 | **Tümü** | **100** | **103** | **0,129** | **0,258** | **0,185 → 0,340** |
 
-**Parçalı çıkarım (`--parca 2`, `PARCA=2 ./degerlendir.sh`):** Model tam karenin yanında, kareyi %20 örtüşen 2×2 parçaya bölüp her parçayı da ayrı çalıştırır. 1920×1080'lik karede her parça modele yaklaşık 1,2 kat büyütülerek girer; uzaktaki küçük insanlar daha çok piksel kaplar. Parça kenarına değen (kesilmiş) kutular atılır, kalanlar sınıf bazında NMS ile birleştirilir. Bedeli: model bir kare için 5 kez çalışır (bilgisayar CPU'sunda kare başına yaklaşık 110 ms yerine 590–920 ms). Kartta hız kart gelince ölçülecek. Varsayılan şimdilik tam karedir (`PARCA=0`).
+Güncel kodla yeniden ölçüm (2026-12-11, `degerlendir.sh`, CPU, float): küçültmede INTER_AREA kullanan bugünkü `src/tespit.py` ile tam kare mAP@0.5 **0,130**, tam kare + 2×2 **0,247**. Duyarlılık (eşik 0,25) 0,175 → 0,320. Yukarıdaki tablo, INTER_AREA değişikliğinden önceki kodla alınmıştır. Jürinin koşacağı varsayılan (`KIP=2x2`) bugünkü sayıyı, yani 0,247'yi verir.
+
+**Parçalı çıkarım (varsayılan, `KIP=2x2 ./degerlendir.sh`):** Model tam karenin yanında, kareyi %20 örtüşen 2×2 parçaya bölüp her parçayı da ayrı çalıştırır. Parça kenarına değen (kesilmiş) kutular atılır, kalanlar sınıf bazında NMS ile birleştirilir. Bedeli: model bir kare için 5 kez çalışır (bilgisayar CPU'sunda kare başına yaklaşık 110 ms yerine 590–920 ms). Kartta hız kart gelince ölçülecek. Tek çıkarımlı eski davranış: `KIP=tam`.
+
+Çözünürlük notu: bu test seti 1920×1080'dir. Burada her parça 1067×600 olup modele 1,2 kat **büyütülerek** girer; yeni piksel bilgisi gelmez, yalnız nesneler model girişinde daha büyük görünür. Yukarıdaki kazanç bu yüzden hedef düzenin kazancı sayılmaz. Hedef düzende kamera 3280×1845 verir. Tam kare ×0,39 küçültülür, her parça (1822×1025) ise ×0,70 küçültülür. Yani parça, tam karenin küçültmede kaybettiği ayrıntıyı geri getirir.
+
+**Bu test setinin sınırı:** Set drone görüntüsüdür (NOMAD, 30–70 m irtifa, 1920×1080'e küçültülmüş). Hedef senaryomuz ise yüksekte duran sabit kameradır. Bu yüzden set yalnız genellemeyi gösterir. Ana iddia (sabit kamerada uzak küçük insan) bu setle **doğrulanmaz**. Sabit kamerayla çektiğimiz iç test videolarında yoldan geçen kişiler var ve görüntülenme rızaları yok, bu yüzden o videolar depoya konmadı (aşağıda yalnız sayılar var).
 
 Bu sonuç zayıftır ve nedeni bellidir: eğitim verisinde (VisDrone, Okutama) yatan, oturan ve bitki arasında kısmen gizlenmiş, 50–70 m'den görülen insan yok denecek kadar azdır. Bu yüzden 30 m'de model kişilerin yarısını bulurken 50 m ve üstünde neredeyse hiçbirini bulamıyor. Bir sonraki adım, test setindeki 25 kişiden tamamen ayrı NOMAD kişileriyle (kişi bazında bölme) ince ayar yapmaktır.
+
+### Sahne seçici (Z14): ön sonuç, kanıt değil
+
+`--kip z14`, sabit kamerada her parçayı her karede çalıştırmak yerine sahneden öğrenir. Çalışma sırasında görülen güvenilir insan tespitlerinden "ayak satırı → insan boyu" doğrusu kestirilir. Bir parçada beklenen en küçük insan boyu tam kare model girişinde 24 pikselin altındaysa o parça çalışır, değilse atlanır. Sahnenin ilk 10 karesinde ve sonra her 50 karede bir dört parça da çalışır (keşif). Eğitim gerektirmez, yalnız numpy kullanır. Eşik (24 px = modelin en ince ızgara adımı 8 px × 3) ölçüm verisine bakılmadan, ölçümden önce kayda geçirildi.
+
+| Ölçüm (bilgisayar, float, CPU) | Zor kişi AP@0.5 | Kare başına çıkarım |
+|---|---:|---:|
+| Tam kare + 2×2 (B_2x2) | 0,678 | 5 |
+| Z14 sahne seçici | 0,712 (fark +0,035, %95 güven aralığı [0,000, +0,185]) | 2,25 |
+
+Koşullar: kendi çektiğimiz tek bir karlı sokak videosu (elde 4K çekim, yazılımla sabitlendi; kişiler yoldan geçenler, görüntüler yayımlanmadı). Eğitim çözünürlüğü 1280, bakılan kare 3280×1845. Model **teslim modeli değil**, Tulpar verisini de içeren karma5 ara ağırlığıdır (aşağıda Model notu). Fikir bu videonun ara sonucundan doğduğu için bu sayı kanıt değil, ön sonuçtur. Güven aralığının alt ucu 0'dır, yani "daha iyi" denemez. Söylenebilecek olan şudur: bu videoda 2×2'ye yakın doğruluk yaklaşık yarı çıkarımla alındı. Geçerli ölçüm, ayrı videolarda ve kartta yapılacak.
+
+Kar hakkında: karma5'in eğitim verisinde karlı zeminli az sayıda drone karesi var (eğitim satırlarının yaklaşık %0,5'i). Etiketli gerçek kar yağışı ya da sabit kamera kar görüntüsü yok. Teslim modelinin eğitim verisinde (VisDrone, Okutama-Action) kar sahnesi olduğu doğrulanmadı.
 
 ## Demo videosu
 
@@ -80,7 +101,7 @@ Demo videosu kart geldikten sonra kesintisiz tek çekimle (30–90 sn) kaydedile
 
 ## Bu yarışmadaki katkı
 
-Çalışma, TEKNOFEST Havacılıkta Yapay Zeka hazırlığı için bilgisayarda geliştirilen modelden türetildi. Bu yarışma kapsamında ONNX aktarımı, kutu çözmenin model dışına alınması, PyTorch-ONNX eşdeğerlik kontrolü, TIDL derlemesi ve 8 bit nicemleme, kartta çalıştırmaya yönelik çıkarım kodu ve ölçüm betiği hazırlandı. Canlı kamera uygulaması ve yarışma test setinin kartta çalıştırılması yarışma düzeneğinde doğrulanacaktır.
+Çalışma, TEKNOFEST Havacılıkta Yapay Zeka hazırlığı için bilgisayarda geliştirilen modelden türetildi. Bu yarışma kapsamında ONNX aktarımı, kutu çözmenin model dışına alınması, PyTorch-ONNX eşdeğerlik kontrolü, TIDL derlemesi ve 8 bit nicemleme, kartta çalıştırmaya yönelik çıkarım kodu (3280×2464 kamera modu kurulumu ve 16:9 kırpım dahil) ve ölçüm betiği hazırlandı. Parçalı çıkarım (2×2) ile Z14 sahne seçici de bu kapsamda eklendi. Benzer ölçek ve bölge seçimi fikirleri yayında var (ör. AdaScale, ClusDet). Literatürle ayrıntılı karşılaştırma tamamlanmadı. Canlı kamera uygulaması ve yarışma test setinin kartta çalıştırılması yarışma düzeneğinde doğrulanacaktır.
 
 ## Kullanılan yapay zekâ araçları
 
@@ -97,5 +118,6 @@ Claude, ChatGPT ve DeepSeek; kod yazımı, deney planlama, hata ayıklama, belge
   - Test seti: NOMAD, CC BY 4.0 (atıf `test-seti/README.md` içinde).
   - Eğitim: VisDrone-DET (AISKYEYE ekibi, Tianjin Üniversitesi). Resmi GitHub sayfasında açık bir lisans metni yoktur; veri akademik araştırma amacıyla kullanılmış ve depoda paylaşılmamıştır.
   - Eğitim: Okutama-Action. Resmi indirme formuna göre yalnız akademik araştırma içindir, yeniden dağıtılamaz ve ticari kullanılamaz. Veri yalnız eğitimde kullanılmış, depoda paylaşılmamıştır.
+  - Tulpar (Roboflow'da paylaşılan TEKNOFEST tarzı drone veri seti): kaynağı ve lisansı birincil kaynaktan doğrulanamadı. Bu yüzden Tulpar ile eğitilen karma5 modeli teslim edilmedi. Yalnız yukarıdaki Z14 ön ölçümünde ve `model/README.md`'deki karşılaştırmada iç deney olarak kullanıldı.
 - **Diğer yazılımlar:** ONNX Runtime (MIT), OpenCV (Apache-2.0), NumPy (BSD-3-Clause), TI edgeai-tidl-tools (TI lisans koşulları).
 

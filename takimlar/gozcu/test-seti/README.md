@@ -32,3 +32,9 @@ kutuları YOLO biçimine çevrildi; NOMAD'ın tek sınıfı (kişi) bizim `insan
 
 Set yalnız `insan` sınıfı içerir; `tasit` için AP bu sette ölçülmez (etiket sayısı 0).
 Taşıt başarısı README'deki doğrulama sonuçlarında ayrıca verilir.
+
+**Senaryo dışı.** Bu set drone görüntüsüdür (30–70 m irtifa) ve 1920×1080'e küçültülmüştür. Hedef senaryomuz ise
+yüksekte duran sabit kamera ve 3280×1845 karedir. Set yalnız genellemeyi gösterir. Ana iddia (sabit kamerada uzak küçük
+insan, 2×2 ve Z14) bu setle **doğrulanmaz**. 1920×1080'de 2×2 parçalar 1,2 kat büyütülür, yani yeni piksel bilgisi
+gelmez. Sabit kamerayla çektiğimiz iç test videolarında yoldan geçen kişiler var ve görüntülenme rızaları yok; bu yüzden
+o videolar depoya konmadı.

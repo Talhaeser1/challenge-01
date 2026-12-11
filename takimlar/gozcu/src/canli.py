@@ -9,6 +9,9 @@ Kullanım (kartta, root olarak ve Edge AI ortamı yüklüyken):
   source /opt/t3-edgeai-env
   python3 src/canli.py --kamera /dev/video-usb-cam0 --model model/model.onnx --yapitlar model/yapitlar
 
+Bu betik USB kamera / genel kaynak içindir. Kartın CSI kamerası (IMX219, 3280x2464) için src/canli_3280.py kullanılır.
+Varsayılan kip 2x2'dir (5 çıkarım). 1280x720 gibi küçük karelerde 2x2 parçalar büyütülür; yeni piksel bilgisi gelmez.
+
 Bilgisayarda deneme (CPU):
   python src/canli.py --kamera 0 --model model/model.onnx --cihaz cpu
 """
@@ -45,7 +48,7 @@ def ciz(kare, kutular, puanlar, siniflar, adlar, bilgi):
 
 def dongu(s):
     tespitci = Tespitci(s.model, s.yapitlar if s.yapitlar and Path(s.yapitlar).is_dir() else None, s.cihaz,
-                        parca=s.parca)
+                        parca=s.parca, kip=s.kip)
     kaynak = int(s.kamera) if s.kamera.isdigit() else s.kamera
     kamera = cv2.VideoCapture(kaynak)
     if s.genislik:
@@ -66,7 +69,7 @@ def dongu(s):
         son = simdi
         insan = int((siniflar == 1).sum())
         tasit = int((siniflar == 0).sum())
-        bilgi = (f"{yer} | {fps:4.1f} kare/sn | model {sure['model_ms']:.0f} ms | "
+        bilgi = (f"{yer} | {tespitci.kip} {sure.get('cikarim', 1)} cikarim | {fps:4.1f} kare/sn | model {sure['model_ms']:.0f} ms | "
                  f"insan {insan} tasit {tasit} | {time.strftime('%H:%M:%S')}")
         ciz(kare, kutular, puanlar, siniflar, tespitci.siniflar, bilgi)
         tamam, tampon = cv2.imencode(".jpg", kare, [cv2.IMWRITE_JPEG_QUALITY, 80])
@@ -114,7 +117,9 @@ def main() -> int:
     a.add_argument("--yapitlar", default="model/yapitlar")
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
     a.add_argument("--esik", type=float, default=0.25)
-    a.add_argument("--parca", type=int, default=0, help="0: tam kare; 2: tam kare + 2x2 parça (uzak insanlar, ~5 kat yavaş)")
+    a.add_argument("--kip", choices=("tam", "2x2", "z14"), default=None,
+                   help="tam: 1 çıkarım; 2x2: tam kare + 2x2 parça, 5 çıkarım (varsayılan); z14: sahne seçici")
+    a.add_argument("--parca", type=int, default=None, help="eski seçenek (--kip verilmezse): 0 tam kare; 2 tam kare + 2x2 parça")
     a.add_argument("--genislik", type=int, default=1280)
     a.add_argument("--yukseklik", type=int, default=720)
     a.add_argument("--port", type=int, default=8080)

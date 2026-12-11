@@ -122,6 +122,7 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
     isinma = cv2.imread(str(goruntuler[0]))
     for _ in range(3):  # ilk çağrılar bellek ayırma içerir; süre ölçümüne katılmaz
         tespitci.tespit(isinma, esik=0.001, en_cok=en_cok)
+    tespitci.sahne_sifirla()  # ısınma kareleri z14 haritasına sayılmasın
 
     nc = len(siniflar)
     puan = [[] for _ in range(nc)]
@@ -173,6 +174,7 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
     ek["giris_genislik"] = tespitci.gen
     ek["giris_yukseklik"] = tespitci.yuk
     ek["parca"] = tespitci.parca
+    ek["kip"] = tespitci.kip
     if tahmin_dosyasi is not None:
         tahmin_dosyasi.write_text(json.dumps(tahminler, ensure_ascii=False), encoding="utf-8")
     ort = float(np.mean(toplam))
@@ -194,12 +196,17 @@ def main() -> int:
     a.add_argument("--yapitlar", type=Path, default=None, help="TIDL ile derlenmiş yapıt klasörü (kartta)")
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
     a.add_argument("--sonuc", required=True, type=Path)
-    a.add_argument("--parca", type=int, default=0,
-                   help="0: yalnız tam kare; n>=2: tam kare + n x n örtüşen parça (uzak insanlar için; model n*n+1 kez çalışır)")
+    a.add_argument("--kip", choices=("tam", "2x2", "z14"), default=None,
+                   help="tam: 1 çıkarım; 2x2: tam kare + 2x2 örtüşen parça, 5 çıkarım (varsayılan); "
+                        "z14: sahne seçici (sabit kameranın ardışık kareleri için; bağımsız test karelerinde anlamlı değil)")
+    a.add_argument("--parca", type=int, default=None,
+                   help="eski seçenek (--kip verilmezse): 0 tam kare; n>=2 tam kare + n x n parça")
     s = a.parse_args()
     yapit = str(s.yapitlar) if s.yapitlar and s.yapitlar.is_dir() else None
     baslangic = time.time()
-    tespitci = Tespitci(str(s.model), yapit, s.cihaz, parca=s.parca)
+    tespitci = Tespitci(str(s.model), yapit, s.cihaz, parca=s.parca, kip=s.kip)
+    if tespitci.kip == "z14":
+        print("UYARI: z14 ardışık kareler için tasarlandı; test-seti/ bağımsız karelerden oluşur.", flush=True)
     print(f"model: {s.model.name}  giriş: {tespitci.gen}x{tespitci.yuk}  sağlayıcılar: {tespitci.saglayicilar}", flush=True)
     s.sonuc.parent.mkdir(parents=True, exist_ok=True)
     sonuc = degerlendir(s.test_seti, tespitci, tahmin_dosyasi=s.sonuc.parent / "tahminler.json")

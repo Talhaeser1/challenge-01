@@ -15,14 +15,22 @@ import math
 import os
 import time
 
+import sys
+from pathlib import Path
+
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 try:
     import cv2
 except ImportError:  # kartta opencv yoksa requirements.txt ile kurulur
     cv2 = None
 
+from sahne_secici import SahneSecici  # noqa: E402  (aynı klasör)
+
 DOLGU = 114
+KIPLER = ("tam", "2x2", "z14")
 
 
 def harf_kutusu(bgr: np.ndarray, yuk: int, gen: int):
@@ -105,12 +113,21 @@ def bastir(kutular, puanlar, siniflar, iou_esigi: float = 0.7, en_cok: int = 300
 class Tespitci:
     """ONNX Runtime oturumu. Kartta TIDL hızlandırıcısını, bilgisayarda CPU'yu kullanır."""
 
-    def __init__(self, model_yolu: str, yapit_dizini: str | None = None, cihaz: str = "oto", parca: int = 0,
-                 ortusme: float = 0.2):
-        """parca: 0 ya da 1 yalnız tam kare; n >= 2 tam kareye ek olarak n x n örtüşen parça (uzak, küçük insanlar için)."""
+    def __init__(self, model_yolu: str, yapit_dizini: str | None = None, cihaz: str = "oto", parca: int | None = None,
+                 ortusme: float = 0.2, kip: str | None = None):
+        """kip: "tam" (1 çıkarım), "2x2" (tam kare + 2x2 örtüşen parça = 5 çıkarım; VARSAYILAN) ya da
+        "z14" (tam kare + sahne seçicinin gerekli gördüğü parçalar; sabit kamera ve ardışık kareler için).
+        parca: eski arayüz; kip verilmezse 0/1 -> "tam", n >= 2 -> tam kare + n x n parça."""
         import onnxruntime as ort
 
-        self.parca, self.ortusme = int(parca), float(ortusme)
+        if kip is None:
+            kip = "2x2" if parca is None else ("tam" if int(parca) < 2 else "2x2")
+        if kip not in KIPLER:
+            raise ValueError(f"kip {KIPLER} içinden biri olmalı: {kip}")
+        self.kip = kip
+        self.parca = 0 if kip == "tam" else (int(parca) if kip == "2x2" and parca is not None and int(parca) >= 2 else 2)
+        self.ortusme = float(ortusme)
+        self.secici = SahneSecici() if kip == "z14" else None
 
         mevcut = ort.get_available_providers()
         secenek = ort.SessionOptions()
@@ -163,20 +180,21 @@ class Tespitci:
             kutular[:, [1, 3]] = (kutular[:, [1, 3]] - ust) / oran
         return kutular, puanlar, siniflar
 
-    def _parcali_tespit(self, bgr, esik, en_cok, on_sinir, iou_esigi=0.5, kenar=2.0):
-        """Tam kare + n x n parça; parça kenarına değen (kesilmiş) kutular atılır, kalanlar NMS ile birleşir."""
-        t0 = time.perf_counter()
+    def _parca_tespit(self, bgr, x0, y0, x1, y1, esik, kenar=2.0):
+        """Bir parçanın tespitleri (özgün piksel); parça kenarına değen (kesilmiş) kutular atılır."""
         h, w = bgr.shape[:2]
-        parcalar = [self._tek_pencere(bgr, esik)]
-        for x0, y0, x1, y1 in self._parca_pencereleri(w, h):
-            k, p, s = self._tek_pencere(bgr[y0:y1, x0:x1], esik)
-            if len(k):
-                k[:, [0, 2]] += x0
-                k[:, [1, 3]] += y0
-                ic = (((k[:, 0] > x0 + kenar) | (x0 == 0)) & ((k[:, 2] < x1 - kenar) | (x1 == w)) &
-                      ((k[:, 1] > y0 + kenar) | (y0 == 0)) & ((k[:, 3] < y1 - kenar) | (y1 == h)))
-                k, p, s = k[ic], p[ic], s[ic]
-            parcalar.append((k, p, s))
+        k, p, s = self._tek_pencere(bgr[y0:y1, x0:x1], esik)
+        if len(k):
+            k[:, [0, 2]] += x0
+            k[:, [1, 3]] += y0
+            ic = (((k[:, 0] > x0 + kenar) | (x0 == 0)) & ((k[:, 2] < x1 - kenar) | (x1 == w)) &
+                  ((k[:, 1] > y0 + kenar) | (y0 == 0)) & ((k[:, 3] < y1 - kenar) | (y1 == h)))
+            k, p, s = k[ic], p[ic], s[ic]
+        return k, p, s
+
+    @staticmethod
+    def _birlestir(parcalar, w, h, en_cok, on_sinir, iou_esigi=0.5):
+        """Pencerelerin tespitlerini birleştirir: ön sınır + sınıf bazında NMS + kare sınırına kırpma."""
         kutular = np.concatenate([k for k, _, _ in parcalar])
         puanlar = np.concatenate([p for _, p, _ in parcalar])
         siniflar = np.concatenate([s for _, _, s in parcalar])
@@ -188,13 +206,47 @@ class Tespitci:
         if len(kutular):
             kutular[:, [0, 2]] = np.clip(kutular[:, [0, 2]], 0, w)
             kutular[:, [1, 3]] = np.clip(kutular[:, [1, 3]], 0, h)
+        return kutular, puanlar, siniflar
+
+    def _parcali_tespit(self, bgr, esik, en_cok, on_sinir, iou_esigi=0.5, kenar=2.0):
+        """Tam kare + n x n parça; parça kenarına değen (kesilmiş) kutular atılır, kalanlar NMS ile birleşir."""
+        t0 = time.perf_counter()
+        h, w = bgr.shape[:2]
+        parcalar = [self._tek_pencere(bgr, esik)]
+        for x0, y0, x1, y1 in self._parca_pencereleri(w, h):
+            parcalar.append(self._parca_tespit(bgr, x0, y0, x1, y1, esik, kenar))
+        kutular, puanlar, siniflar = self._birlestir(parcalar, w, h, en_cok, on_sinir, iou_esigi)
         t = (time.perf_counter() - t0) * 1e3
         # parçalı modda ön/son işleme model çağrılarıyla iç içe; tamamı toplam süreye yazılır
-        return kutular, puanlar, siniflar, {"on_isleme_ms": 0.0, "model_ms": t, "son_isleme_ms": 0.0, "toplam_ms": t}
+        return kutular, puanlar, siniflar, {"on_isleme_ms": 0.0, "model_ms": t, "son_isleme_ms": 0.0, "toplam_ms": t,
+                                            "cikarim": len(parcalar)}
+
+    def sahne_sifirla(self):
+        """Z14 kipinde boy haritasını siler (kamera oynadıysa ya da sahne değiştiyse çağrılır)."""
+        if self.secici is not None:
+            self.secici.W = None
+
+    def _z14_tespit(self, bgr, esik, en_cok, on_sinir, iou_esigi=0.5, kenar=2.0):
+        """Tam kare her zaman; 2x2 parçalarından yalnız sahne seçicinin seçtikleri (src/sahne_secici.py)."""
+        t0 = time.perf_counter()
+        h, w = bgr.shape[:2]
+        if self.secici.W != w or self.secici.H != h:
+            self.secici.sifirla(w, h)
+        pencere = [(0, 0, w, h)] + list(self._parca_pencereleri(w, h))
+        tam = self._tek_pencere(bgr, esik)
+        sec = self.secici.secim(*tam, pencere)
+        parcalar = [tam] + [self._parca_tespit(bgr, *pencere[i], esik, kenar) for i in sec]
+        kutular, puanlar, siniflar = self._birlestir(parcalar, w, h, en_cok, on_sinir, iou_esigi)
+        self.secici.ekle(parcalar)  # nedensel: harita karar verildikten sonra güncellenir
+        t = (time.perf_counter() - t0) * 1e3
+        return kutular, puanlar, siniflar, {"on_isleme_ms": 0.0, "model_ms": t, "son_isleme_ms": 0.0, "toplam_ms": t,
+                                            "cikarim": len(parcalar), "parcalar": sec}
 
     def tespit(self, bgr: np.ndarray, esik: float = 0.25, en_cok: int = 300, iou_esigi: float = 0.7,
                on_sinir: int = 2000):
         """Bir kare için tespit. Döndürür: (kutular Nx4 özgün piksel, puanlar, siniflar, süreler sözlüğü)."""
+        if self.kip == "z14":
+            return self._z14_tespit(bgr, esik, en_cok, max(on_sinir, 3000))
         if self.parca >= 2:
             return self._parcali_tespit(bgr, esik, en_cok, max(on_sinir, 3000))
         t0 = time.perf_counter()
@@ -218,5 +270,38 @@ class Tespitci:
             kutular[:, [1, 3]] = np.clip((kutular[:, [1, 3]] - ust) / oran, 0, h)
         t3 = time.perf_counter()
         sure = {"on_isleme_ms": (t1 - t0) * 1e3, "model_ms": (t2 - t1) * 1e3, "son_isleme_ms": (t3 - t2) * 1e3,
-                "toplam_ms": (t3 - t0) * 1e3}
+                "toplam_ms": (t3 - t0) * 1e3, "cikarim": 1}
         return kutular, puanlar, siniflar, sure
+
+
+def main() -> int:
+    """Hızlı deneme: verilen görüntülerde tespit yapar, kutu sayısını ve süreyi yazar.
+
+    python3 src/tespit.py --model model/model.onnx --cihaz cpu test-seti/goruntuler/actor001_a30_f0001.jpg
+    """
+    import argparse
+
+    a = argparse.ArgumentParser(description="Görüntülerde insan/taşıt tespiti (deneme)")
+    a.add_argument("goruntuler", nargs="+", help="görüntü dosyaları (z14 için aynı sabit kameranın ardışık kareleri)")
+    a.add_argument("--model", default=str(Path(__file__).resolve().parent.parent / "model" / "model.onnx"))
+    a.add_argument("--yapitlar", default=str(Path(__file__).resolve().parent.parent / "model" / "yapitlar"))
+    a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
+    a.add_argument("--kip", choices=KIPLER, default="2x2", help="tam: 1 çıkarım; 2x2: 5 çıkarım (varsayılan); z14: sahne seçici")
+    a.add_argument("--esik", type=float, default=0.25)
+    s = a.parse_args()
+    yapit = s.yapitlar if s.yapitlar and Path(s.yapitlar).is_dir() else None
+    t = Tespitci(s.model, yapit, s.cihaz, kip=s.kip)
+    print(f"model: {Path(s.model).name}  kip: {t.kip}  giriş: {t.gen}x{t.yuk}  sağlayıcılar: {t.saglayicilar}")
+    for yol in s.goruntuler:
+        bgr = cv2.imread(yol)
+        if bgr is None:
+            print(f"okunamadı: {yol}")
+            return 1
+        k, p, c, sure = t.tespit(bgr, esik=s.esik)
+        print(f"{Path(yol).name}: {bgr.shape[1]}x{bgr.shape[0]}  insan {int((c == 1).sum())}  taşıt {int((c == 0).sum())}"
+              f"  çıkarım {sure['cikarim']}  süre {sure['toplam_ms']:.0f} ms")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
