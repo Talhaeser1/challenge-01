@@ -3,7 +3,7 @@
 - `model.onnx` — YOLO26n, 2 sınıf (0 tasit, 1 insan), giriş `images` 1×3×736×1280 (RGB, 0–1), opset 17.
   Çıkışlar: `kutu8, sinif8, kutu16, sinif16, kutu32, sinif32` (ham özellik haritaları; kutu çözme
   `src/tespit.py` içinde). Sınıf adları, adımlar ve giriş boyutu dosyanın üst verisinde yazılıdır.
-- `yapitlar/` — edgeai-tidl-tools 11_00_06_00 ile derlenmiş TIDL dosyaları (8 bit; 360/360 düğüm C7x'te).
+- `yapitlar/` — yeni model kartta derlenince buraya konacak (şu an yok). Eski modelin derlemesi: `eski/yapitlar_gunduz/`.
   Derleme bilgisayarda yapılmıştır; kart üstünde çalıştırma kart gelince doğrulanacak. Klasör
   silinirse `degerlendir.sh` modeli CPU'da çalıştırır ve `sonuc.json`'a `hizlandirici_kullanildi: 0` yazar.
 
@@ -27,7 +27,7 @@ Dosyalar depo içindedir; `indir.txt` kullanılmıyor.
 
 ### TIDL yapıtları eski modele aittir
 
-`yapitlar/` **eski model** `eski/gunduz1280_es_oku.onnx` için derlendi (edgeai-tidl-tools 11_00_06_00, 8 bit, 360/360 düğüm
+`eski/yapitlar_gunduz/` **eski model** `eski/gunduz1280_es_oku.onnx` için derlendi (edgeai-tidl-tools 11_00_06_00, 8 bit, 360/360 düğüm
 C7x'te). Yeni `model.onnx` için kullanılamaz. Kartta TIDL ile çalıştırmadan önce yeni model derlenecek
 (`training/derle_tidl.py`, komut `docs/kart_gunu.md` Adım 5). Derlenene kadar yeni modeli CPU'da çalıştırın:
 `CIHAZ=cpu ./degerlendir.sh`.
@@ -42,10 +42,10 @@ C7x'te). Yeni `model.onnx` için kullanılamaz. Kartta TIDL ile çalıştırmada
 | NOMAD kilitli test | tam kare | 0,375 | — |
 
 Uyarı: iki küme de drone görüntüsüdür ve hedef senaryo (yüksekte sabit kamera) dışındadır. Bu sayılar senaryodaki
-başarımı göstermez. 1920 genişlikli kümede 2×2 parçalar büyütülür. Bu 25 test kişisinin karma5 eğitim listesinde
-olmadığı yeniden denetlenmedi.
+başarımı göstermez. 1920 genişlikli kümede 2×2 parçalar büyütülür. Denetlendi (12 Aralık): test setinin 25 NOMAD dizisinin (actor001_a30 … actor097_a30) hiçbiri karma5 eğitim
+listesinde yok; eğitimdeki NOMAD dizileri farklı oyunculardan.
 
 ## Eski model
 
-`eski/gunduz1280_es_oku.onnx`: önceki teslim modeli (VisDrone-DET + Okutama-Action, eğitim 1280). `yapitlar/` bu dosyanın
+`eski/gunduz1280_es_oku.onnx`: önceki teslim modeli (VisDrone-DET + Okutama-Action, eğitim 1280). `eski/yapitlar_gunduz/` bu dosyanın
 derlemesidir. Sadeleştirilmiş, aynı biçimde.

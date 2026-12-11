@@ -18,7 +18,7 @@ Kullanılan dosyalar (hepsi depoda):
 | `src/sahne_secici.py` | Z14 sahne seçici (yalnız numpy) |
 | `degerlendir.sh` | Test seti üzerinde mAP@0.5, fps, gecikme |
 | `model/model.onnx` | Teslim modeli (karma5). **Henüz derlenmedi.** |
-| `model/yapitlar/` | ESKİ modelin (`model/eski/gunduz1280_es_oku.onnx`) TIDL yapıtları; yeni model için kullanılamaz |
+| `model/eski/yapitlar_gunduz/` | ESKİ modelin (`model/eski/gunduz1280_es_oku.onnx`) TIDL yapıtları; yeni model için kullanılamaz. `model/yapitlar/` yeni model derlenince oluşur |
 
 ## Adım 1 — İmaj ve ilk açılış
 
@@ -71,7 +71,7 @@ Sözdizimi kaynağı: TI `edgeai-gst-apps/scripts/setup_cameras.sh` (setup_imx21
 
 ## Adım 5 — TIDL derleme (yalnız x86-64 Linux bilgisayarda)
 
-**Teslim modeli (karma5) bu adım yapılmadan TIDL'de çalışmaz.** `model/yapitlar/` eski modele aittir.
+**Teslim modeli (karma5) bu adım yapılmadan TIDL'de çalışmaz.** Yeni modelin yapıtları henüz yok; eski yapıtlar `model/eski/yapitlar_gunduz/` altında.
 ```bash
 # x86-64 Ubuntu 22.04, bir kez: edgeai-tidl-tools 11_00_06_00 kurulumu (training/README.md)
 python3 training/derle_tidl.py --model model/model.onnx --kalibrasyon KALIBRASYON_KLASORU --cikti YENI_YAPITLAR
@@ -80,7 +80,7 @@ Derlemeye yalnız sadeleştirilmiş ONNX verilir (Shape düğümü 0, dinamik Sl
 Beklenen: tek alt çizge, düğümlerin tamamı C7x'te (eski modelde 360/360). Derleme başarılı olunca `YENI_YAPITLAR`
 `model/yapitlar/` yerine konur. Eski yapıtlar silinmez, `model/eski/` altına taşınır.
 İlk gün derleme hazır değilse: yeni model `--cihaz cpu` ile, ya da eski model kendi yapıtlarıyla
-(`--model model/eski/gunduz1280_es_oku.onnx --artifacts model/yapitlar`) çalıştırılır.
+(`--model model/eski/gunduz1280_es_oku.onnx --artifacts model/eski/yapitlar_gunduz`) çalıştırılır.
 
 ## Adım 6 — 8 bit (TIDL) kaybını ölçme
 
