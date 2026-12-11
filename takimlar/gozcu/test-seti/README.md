@@ -25,7 +25,7 @@ kutuları YOLO biçimine çevrildi; NOMAD'ın tek sınıfı (kişi) bizim `insan
   toplam 100 kare, 103 insan kutusu.
 - İrtifa: 30 m (28 kare), 50 m (48 kare), 70 m (24 kare).
 - Kişiler yürürken, otururken, yatarken ve kısmen gizlenmiş hâlde; görünürlük %10–%100.
-- Bu 25 kişinin hiçbir karesi eğitimde ve model seçiminde **kullanılmaz** (bölme: kişi bazında).
+- Bu 25 kişinin hiçbir karesi eğitimde ve model seçiminde **kullanılmaz** (bölme: kişi bazında). Teslim modeli karma5'in eğitiminde de NOMAD kareleri var; bu 25 kişinin o listede olmadığı yeniden denetlenmedi.
 - Yüzler bu uzaklıkta seçilemez; kişiler veri setinin gönüllü aktörleridir.
 
 ## Sınırlama

@@ -9,24 +9,43 @@
 
 Dosyalar depo içindedir; `indir.txt` kullanılmıyor.
 
-## Teslim modeli ve eğitim verisi
+## Teslim modeli (2026-12-12'den beri): karma5
 
-- Teslim modeli: `gunduz1280_es_oku`. YOLO26n, VisDrone-DET (gündüz) + Okutama-Action ile ince ayarlandı.
-  Eğitim çözünürlüğü 1280 (giriş 1280×736). Ağırlık lisansı AGPL-3.0 (Ultralytics). Veri lisansları ana README'de.
-- `model.onnx` sadeleştirilmiş, sabit şekillidir (1×3×736×1280; Shape düğümü 0, dinamik Slice 0, 360 düğüm).
-  `yapitlar/` bu dosyanın derlemesidir. Yeniden dışa aktarılan sadeleştirilmiş sürümle ONNX Runtime CPU çıktı farkı
-  0,0 ölçüldü; dosya bu yüzden değiştirilmedi.
+- `model.onnx`: karma5 son ağırlığı (`karma5_K1_best_kopya.pt`), YOLO26n, 2 sınıf. `training/disa_aktar.py --boyut 736 1280
+  --opset 17 --uc ham6` ile dışa aktarıldı ve onnxslim ile sadeleştirildi. Giriş sabit 1×3×736×1280, 360 düğüm.
+  Shape, Gather ve dinamik Slice düğümü yok; işleç dağılımı eski modelle aynı.
+  PyTorch ↔ ONNX (ORT CPU) en büyük çıktı farkı: 3 gerçek 3280×1845 karede 0,0065–0,0178, rastgele girişte 0,0020.
+  Çıktı büyüklüğü 250–420 olduğu için bağıl fark yaklaşık 3e-5'tir.
+- Eğitim çözünürlüğü 1280 (giriş 1280×736). Kartta bakılan kare 3280×1845: tam kare ×0,39, 2×2 hücre ×0,70.
+- Eğitim zinciri: COCO → VisDrone-DET (gündüz) → VisDrone + Okutama-Action (eski teslim modeli) → NOMAD ince ayarı →
+  karma5. karma5 kümesi: Tulpar TRAIN (4K karelerin tamamı ve aynı karelerden kartın 2×2 geometrisiyle üretilen parçalar),
+  ve NOMAD kareleri (sayı kaydı A kümesinde 504; DOĞRULANMADI). Tam liste ve oranlar depoda yok; başka kaynak
+  bulunup bulunmadığı bu belgede doğrulanmadı.
+- Lisanslar: Tulpar için takım beyanı (kullanım izni var). Kaynak adresi ve lisans metni birincil kaynaktan
+  doğrulanmadı. NOMAD CC BY 4.0. VisDrone ve Okutama-Action yalnız akademik araştırma içindir. Ağırlıklar
+  AGPL-3.0 (Ultralytics). Veri depoda paylaşılmıyor.
 
-## Teslim edilmeyen aday: karma5 (iç deney)
+### TIDL yapıtları eski modele aittir
 
-karma5, Tulpar verisini de içeren karma bir eğitim kümesiyle ince ayarlandı (eğitim çözünürlüğü 1280).
-Tulpar'ın kaynağı ve lisansı birincil kaynaktan doğrulanamadığı için teslim edilmedi. Karşılaştırma için tek ölçüm:
-NOMAD, kişi bazında ayrılmış kilitli test kümesi, 100 görüntü, 3280 genişlik, bilgisayarda float.
+`yapitlar/` **eski model** `eski/gunduz1280_es_oku.onnx` için derlendi (edgeai-tidl-tools 11_00_06_00, 8 bit, 360/360 düğüm
+C7x'te). Yeni `model.onnx` için kullanılamaz. Kartta TIDL ile çalıştırmadan önce yeni model derlenecek
+(`training/derle_tidl.py`, komut `docs/kart_gunu.md` Adım 5). Derlenene kadar yeni modeli CPU'da çalıştırın:
+`CIHAZ=cpu ./degerlendir.sh`.
 
-| Model | İnsan AP@0.5, tam kare + 2×2 | İnsan AP@0.5, tam kare |
-|---|---:|---:|
-| gunduz1280_es_oku (teslim) | 0,298 | — |
-| karma5 (teslim edilmedi) | 0,453 (fark +0,155, %95 GA [+0,068, +0,248]) | 0,375 |
+### Sonuçlar (bilgisayar, float, CPU)
 
-Uyarı: bu küme drone görüntüsüdür ve hedef senaryo (yüksekte sabit kamera) dışındadır. Sonuç senaryodaki başarımı
-göstermez.
+| Küme | Kip | karma5 (teslim) | gunduz1280_es_oku (eski) |
+|---|---|---:|---:|
+| Depo test seti (NOMAD 1920×1080, 100 kare, `degerlendir.sh`) | tam kare | 0,368 | 0,130 |
+| Depo test seti | tam kare + 2×2 | **0,462** | 0,247 |
+| NOMAD kilitli test (100 görüntü, 3280 genişlik) | tam kare + 2×2 | 0,453 (fark +0,155, %95 GA [+0,068, +0,248]) | 0,298 |
+| NOMAD kilitli test | tam kare | 0,375 | — |
+
+Uyarı: iki küme de drone görüntüsüdür ve hedef senaryo (yüksekte sabit kamera) dışındadır. Bu sayılar senaryodaki
+başarımı göstermez. 1920 genişlikli kümede 2×2 parçalar büyütülür. Bu 25 test kişisinin karma5 eğitim listesinde
+olmadığı yeniden denetlenmedi.
+
+## Eski model
+
+`eski/gunduz1280_es_oku.onnx`: önceki teslim modeli (VisDrone-DET + Okutama-Action, eğitim 1280). `yapitlar/` bu dosyanın
+derlemesidir. Sadeleştirilmiş, aynı biçimde.

@@ -37,21 +37,21 @@ Test seti değerlendirmesi için depo kökünde `sudo python3 olcum/calistir.py 
 
 - **Mimari:** Ultralytics YOLO26n, 2 sınıf (0 = taşıt, 1 = insan), 1280×736 giriş, yaklaşık 2,5 milyon parametre. Model ham özellik haritaları üretir; kutu çözme `src/tespit.py` içinde yapılır.
 - **Biçim:** ONNX opset 17 ve TIDL ile derlenmiş yapıtlar.
-- **Dosyalar:** `model/model.onnx` ve `model/yapitlar/`.
+- **Dosyalar:** `model/model.onnx` (teslim modeli: karma5). `model/yapitlar/` içindeki TIDL yapıtları **eski model** (`model/eski/gunduz1280_es_oku.onnx`) için derlendi. Yeni model için kartta kullanılmadan önce yeniden derlenecek; komut `docs/kart_gunu.md` Adım 5'te. Ayrıntı: `model/README.md`.
 - **Görev:** Nesne tespiti.
 - **Başarım metriği:** mAP@0.5, iki sınıfın AP@0.5 ortalamasıdır. Küçük nesnelerde birkaç piksellik konum farkı IoU'yu belirgin etkileyebildiği için 0.5 IoU eşiği seçilmiştir. Sınıf dengesizliği genel ortalamayı tek başına yorumlamayı güçleştirebileceğinden sınıf bazında AP ve her sınıfın etiket sayısı da raporlanır; ayrıca 0.25 çalışma eşiğinde kesinlik ve duyarlılık verilir.
-- **Eğitim verisi:** 4607 kare: VisDrone-DET türevi 2190 gündüz karesi ve Okutama-Action'dan 2417 kare. Sınıflar taşıt/insan olarak birleştirilmiş, kutular YOLO metin biçiminde etiketlenmiştir. Veri depoda paylaşılmıyor. Model seçimi için ayrı 324 karelik doğrulama kümesi kullanıldı.
-- **Eğitim:** COCO ile önceden eğitilmiş YOLO26n iki aşamada ince ayarlandı: (1) VisDrone-DET gündüz kareleriyle 40 tur, AdamW, öğrenme oranı 0,001, yığın 4; (2) VisDrone + Okutama-Action ile AdamW, öğrenme oranı 0,0005, yığın 8, erken durdurma (sabır 8; 37 turda durdu). İki aşamada da giriş 1280; doğrulamada en iyi tur seçildi. Eğitim tek ekran kartlı bilgisayarda yapıldı. Betikler: `training/egit_yolo26n.py` (YOLO26n), `training/yolox/` (YOLOX yedeği), dönüştürme ve derleme `training/` altında.
-- **TIDL derleme:** edgeai-tidl-tools 11_00_06_00 ve c7x_firmware 11_00_00_00 kullanıldı. 360/360 düğüm C7x'te, CPU'da 0 düğüm; tek alt çizge. Bu derleme sonucu bilgisayarda alınmıştır, kart üstü çalışma doğrulaması değildir.
+- **Eğitim verisi (teslim modeli karma5):** Başlangıç ağırlığı, VisDrone-DET + Okutama-Action ile eğitilen eski modelin NOMAD ile ince ayarlanmış sürümüdür. karma5 ince ayarında Tulpar drone veri seti ağırlıktadır: 4K karelerin tamamı ve aynı karelerden üretilen 2×2 parçalar. Bunun yanında NOMAD kareleri de kullanıldı. Sınıflar taşıt/insan olarak birleştirildi. Veri depoda paylaşılmıyor. Bileşimin tam listesi `model/README.md`'de.
+- **Eğitim:** COCO ile önceden eğitilmiş YOLO26n aşamalı olarak ince ayarlandı. Önce VisDrone-DET gündüz, sonra VisDrone + Okutama-Action (eski teslim modeli), sonra NOMAD, en son karma5. karma5 aşamasında giriş 1280, AdamW, öğrenme oranı 0,0003, yığın 6, erken durdurma (sabır 20); doğrulamada en iyi tur seçildi. Eğitim tek ekran kartlı bilgisayarda yapıldı. Betikler: `training/egit_yolo26n.py` (YOLO26n), `training/yolox/` (YOLOX yedeği), dönüştürme ve derleme `training/` altında.
+- **TIDL derleme:** edgeai-tidl-tools 11_00_06_00 ve c7x_firmware 11_00_00_00. Eski model 360/360 düğümle C7x'te derlendi (tek alt çizge, bilgisayarda). Yeni modelin grafiği eskisiyle aynı yapıdadır: 360 düğüm, işleç dağılımı aynı, Shape düğümü 0, dinamik Slice 0. Ama henüz **derlenmedi**. Bu durumda `model/yapitlar` yeni ONNX'e ait değildir; kartta yeniden derlenmeden TIDL ile çalıştırılmamalıdır.
 - **Kart üstü hız ve gecikme:** Kart üstünde ölçülecek (henüz ölçülmedi).
 - **Ön işleme ve son işleme:** Görüntü ön işleme, kutu çözme ve çizim CPU'da yürütülür; model grafiğinin derlenmiş düğümleri C7x'te çalışacak şekilde hazırlanmıştır.
 - **Üçüncü taraf model:** Ultralytics YOLO26n'den ince ayarlandı; ağırlıklar AGPL-3.0 lisanslıdır (ayrıntı: Takım ve lisans). Apache-2.0 lisanslı YOLOX-nano yedeği eğitilmektedir; eğitim betikleri `training/` altındadır.
 
 ## Sonuçlar
 
-Aşağıdaki doğrulama sonuçları model seçimi için kullanılmıştır; bağımsız test veya kart ölçümü değildir.
+Aşağıdaki doğrulama sonuçları **eski model** (gunduz1280_es_oku) içindir ve model seçimi için kullanılmıştır; bağımsız test veya kart ölçümü değildir. Yeni modelin 8 bit sonucu henüz yok.
 
-| Bilgisayarda doğrulama (30 kare, TIDL benzetimi karşılaştırması) | Float ONNX | TIDL 8 bit benzetimi |
+| Bilgisayarda doğrulama, eski model (30 kare, TIDL benzetimi karşılaştırması) | Float ONNX | TIDL 8 bit benzetimi |
 |---|---:|---:|
 | mAP@0.5 | 0,663 | 0,610 |
 | Taşıt AP@0.5 | 0,781 | 0,729 |
@@ -63,16 +63,16 @@ Daha önceki 324 karelik model seçimi doğrulamasında, tam kare karşılaştı
 
 ### Bağımsız test seti (NOMAD, 100 kare, yalnız insan)
 
-Test seti eğitimde ve model seçiminde hiç kullanılmamış 25 kişiden oluşur (ayrıntı: `test-seti/README.md`). Ölçüm bilgisayarda, float ONNX ile `src/degerlendir.py --cihaz cpu` komutuyla yapıldı; kart ölçümü değildir.
+Test seti 25 kişiden oluşur (ayrıntı: `test-seti/README.md`). Ölçüm bilgisayarda, float ONNX ile `src/degerlendir.py --cihaz cpu` komutuyla yapıldı; kart ölçümü değildir. Teslim modeli (karma5) için ölçüm 2026-12-12'de güncel kodla yapıldı.
 
 | İrtifa | Kare | İnsan kutusu | AP@0.5 tam kare | AP@0.5 tam kare + 2×2 parça | Duyarlılık (eşik 0,25) tam kare → parçalı |
 |---|---:|---:|---:|---:|---:|
-| 30 m | 28 | 28 | 0,546 | 0,641 | 0,536 → 0,643 |
-| 50 m | 48 | 48 | 0,060 | 0,236 | 0,063 → 0,292 |
-| 70 m | 24 | 27 | 0,009 | 0,021 | 0,037 → 0,111 |
-| **Tümü** | **100** | **103** | **0,129** | **0,258** | **0,185 → 0,340** |
+| 30 m | 28 | 28 | 0,668 | 0,664 | 0,607 → 0,643 |
+| 50 m | 48 | 48 | 0,313 | 0,496 | 0,313 → 0,500 |
+| 70 m | 24 | 27 | 0,146 | 0,162 | 0,148 → 0,185 |
+| **Tümü** | **100** | **103** | **0,368** | **0,462** | **0,350 → 0,456** |
 
-Güncel kodla yeniden ölçüm (2026-12-11, `degerlendir.sh`, CPU, float): küçültmede INTER_AREA kullanan bugünkü `src/tespit.py` ile tam kare mAP@0.5 **0,130**, tam kare + 2×2 **0,247**. Duyarlılık (eşik 0,25) 0,175 → 0,320. Yukarıdaki tablo, INTER_AREA değişikliğinden önceki kodla alınmıştır. Jürinin koşacağı varsayılan (`KIP=2x2`) bugünkü sayıyı, yani 0,247'yi verir.
+Jürinin koşacağı varsayılan (`KIP=2x2 ./degerlendir.sh`), CPU'da float ile **0,462** verir. Kartta TIDL 8 bit ile sonuç farklı olabilir, çünkü yeni model henüz derlenmedi. Eski model aynı kodla tam karede 0,130, 2×2'de 0,247 vermişti.
 
 **Parçalı çıkarım (varsayılan, `KIP=2x2 ./degerlendir.sh`):** Model tam karenin yanında, kareyi %20 örtüşen 2×2 parçaya bölüp her parçayı da ayrı çalıştırır. Parça kenarına değen (kesilmiş) kutular atılır, kalanlar sınıf bazında NMS ile birleştirilir. Bedeli: model bir kare için 5 kez çalışır (bilgisayar CPU'sunda kare başına yaklaşık 110 ms yerine 590–920 ms). Kartta hız kart gelince ölçülecek. Tek çıkarımlı eski davranış: `KIP=tam`.
 
@@ -80,7 +80,7 @@ Güncel kodla yeniden ölçüm (2026-12-11, `degerlendir.sh`, CPU, float): küç
 
 **Bu test setinin sınırı:** Set drone görüntüsüdür (NOMAD, 30–70 m irtifa, 1920×1080'e küçültülmüş). Hedef senaryomuz ise yüksekte duran sabit kameradır. Bu yüzden set yalnız genellemeyi gösterir. Ana iddia (sabit kamerada uzak küçük insan) bu setle **doğrulanmaz**. Sabit kamerayla çektiğimiz iç test videolarında yoldan geçen kişiler var ve görüntülenme rızaları yok, bu yüzden o videolar depoya konmadı (aşağıda yalnız sayılar var).
 
-Bu sonuç zayıftır ve nedeni bellidir: eğitim verisinde (VisDrone, Okutama) yatan, oturan ve bitki arasında kısmen gizlenmiş, 50–70 m'den görülen insan yok denecek kadar azdır. Bu yüzden 30 m'de model kişilerin yarısını bulurken 50 m ve üstünde neredeyse hiçbirini bulamıyor. Bir sonraki adım, test setindeki 25 kişiden tamamen ayrı NOMAD kişileriyle (kişi bazında bölme) ince ayar yapmaktır.
+70 m'de sonuç hâlâ zayıftır. Bu irtifada kişiler model girişinde birkaç piksel kaplar, 1920 genişlikli karede de yeni ayrıntı yoktur. karma5 eğitiminde NOMAD kareleri de var. Bu 25 test kişisinin karma5 eğitim listesinde olmadığı yeniden denetlenmedi.
 
 ### Sahne seçici (Z14): ön sonuç, kanıt değil
 
@@ -91,9 +91,9 @@ Bu sonuç zayıftır ve nedeni bellidir: eğitim verisinde (VisDrone, Okutama) y
 | Tam kare + 2×2 (B_2x2) | 0,678 | 5 |
 | Z14 sahne seçici | 0,712 (fark +0,035, %95 güven aralığı [0,000, +0,185]) | 2,25 |
 
-Koşullar: kendi çektiğimiz tek bir karlı sokak videosu (elde 4K çekim, yazılımla sabitlendi; kişiler yoldan geçenler, görüntüler yayımlanmadı). Eğitim çözünürlüğü 1280, bakılan kare 3280×1845. Model **teslim modeli değil**, Tulpar verisini de içeren karma5 ara ağırlığıdır (aşağıda Model notu). Fikir bu videonun ara sonucundan doğduğu için bu sayı kanıt değil, ön sonuçtur. Güven aralığının alt ucu 0'dır, yani "daha iyi" denemez. Söylenebilecek olan şudur: bu videoda 2×2'ye yakın doğruluk yaklaşık yarı çıkarımla alındı. Geçerli ölçüm, ayrı videolarda ve kartta yapılacak.
+Koşullar: kendi çektiğimiz tek bir karlı sokak videosu (elde 4K çekim, yazılımla sabitlendi; kişiler yoldan geçenler, görüntüler yayımlanmadı). Eğitim çözünürlüğü 1280, bakılan kare 3280×1845. Model, teslim edilen karma5'in eğitim sırasındaki bir **ara ağırlığıdır**; son ağırlıkla bu ölçüm yinelenmedi. Fikir bu videonun ara sonucundan doğduğu için bu sayı kanıt değil, ön sonuçtur. Güven aralığının alt ucu 0'dır, yani "daha iyi" denemez. Söylenebilecek olan şudur: bu videoda 2×2'ye yakın doğruluk yaklaşık yarı çıkarımla alındı. Geçerli ölçüm, ayrı videolarda ve kartta yapılacak.
 
-Kar hakkında: karma5'in eğitim verisinde karlı zeminli az sayıda drone karesi var (eğitim satırlarının yaklaşık %0,5'i). Etiketli gerçek kar yağışı ya da sabit kamera kar görüntüsü yok. Teslim modelinin eğitim verisinde (VisDrone, Okutama-Action) kar sahnesi olduğu doğrulanmadı.
+Kar hakkında: karma5'in eğitim verisinde karlı zeminli az sayıda drone karesi var (eğitim satırlarının yaklaşık %0,5'i). Etiketli gerçek kar yağışı ya da sabit kamera kar görüntüsü yok. Başlangıç zincirindeki VisDrone ve Okutama-Action'da kar sahnesi olup olmadığı doğrulanmadı. NOMAD'da kış kareleri bulunduğu belirtiliyor; karma5'e girenlerden hangilerinin karlı olduğuna bakılmadı.
 
 ## Demo videosu
 
@@ -118,6 +118,7 @@ Claude, ChatGPT ve DeepSeek; kod yazımı, deney planlama, hata ayıklama, belge
   - Test seti: NOMAD, CC BY 4.0 (atıf `test-seti/README.md` içinde).
   - Eğitim: VisDrone-DET (AISKYEYE ekibi, Tianjin Üniversitesi). Resmi GitHub sayfasında açık bir lisans metni yoktur; veri akademik araştırma amacıyla kullanılmış ve depoda paylaşılmamıştır.
   - Eğitim: Okutama-Action. Resmi indirme formuna göre yalnız akademik araştırma içindir, yeniden dağıtılamaz ve ticari kullanılamaz. Veri yalnız eğitimde kullanılmış, depoda paylaşılmamıştır.
-  - Tulpar (Roboflow'da paylaşılan TEKNOFEST tarzı drone veri seti): kaynağı ve lisansı birincil kaynaktan doğrulanamadı. Bu yüzden Tulpar ile eğitilen karma5 modeli teslim edilmedi. Yalnız yukarıdaki Z14 ön ölçümünde ve `model/README.md`'deki karşılaştırmada iç deney olarak kullanıldı.
+  - Eğitim: Tulpar (Roboflow'da paylaşılan TEKNOFEST tarzı drone veri seti). Lisans: takım beyanı, kullanım izni var. Lisans metni ve kaynak adresi birincil kaynaktan doğrulanmadı. Veri yalnız eğitimde kullanılmış, depoda paylaşılmamıştır.
+  - Eğitim: NOMAD (CC BY 4.0). Test setindeki 25 kişinin karma5 eğitiminden çıkarıldığı yeniden denetlenmedi.
 - **Diğer yazılımlar:** ONNX Runtime (MIT), OpenCV (Apache-2.0), NumPy (BSD-3-Clause), TI edgeai-tidl-tools (TI lisans koşulları).
 
