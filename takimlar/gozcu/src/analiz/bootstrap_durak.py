@@ -18,12 +18,21 @@ TEST analiz çıktısından (iç dosya, 4 ondalık) aşağıya sabit olarak kond
 değerle karşılaştırılır.
 
 Kullanım:  python src/analiz/bootstrap_durak.py            (takım klasöründe)
+           python src/analiz/bootstrap_durak.py --z3-acik   (Z3 açık veri tekrarı, docs/on_kayit_z3_acik.md)
 Beklenen (README): tüm kişi 0,431 -> 0,458, fark +0,028, GA [+0,013, +0,059]; zor kişi +0,033, GA [-0,009, +0,066];
 permütasyon p (tek yönlü) Z3 tüm kişi 0,125, zor kişi 0,25; Holm sonrası 0,25 ve 0,5.
+
+--z3-acik: açık veri tekrarının GA'sını docs/sonuclar/z3_acik_tespitler.csv.gz (her tespitin modeli, dizisi, kipi,
+puanı, eşleşip eşleşmediği) ve z3_acik_dizi.csv (dizi başına hedef kişi sayısı) dosyalarından yeniden hesaplar.
+Aynı AP fonksiyonu; birim durak yerine dizi (5 dizi), 2000 tekrar, default_rng(0) (iki model için tek üreteç). Ön kayıtlı koşu bootstrap
+örneğinde dizileri kopyalayıp birleştirdi; burada aynı çekiliş dizi ağırlığı olarak uygulanır.
+Beklenen (ön kayıtlı koşu): teslim ağırlığı fark +0,0276, GA [+0,0112, +0,0430]; ara ağırlık +0,0291,
+GA [+0,0127, +0,0426].
 """
 from __future__ import annotations
 
 import csv
+import gzip
 import itertools
 import sys
 from pathlib import Path
@@ -113,7 +122,55 @@ def holm(p: dict) -> dict:
     return sonuc
 
 
+# Z3 açık veri tekrarı: ön kayıtlı koşunun çıktısı (sonuc_z3_acik.json; 4 ondalık)
+Z3_ACIK_BEKLENEN = {"karma5_K1_best_kopya": (0.0276, [0.0112, 0.043]),
+                    "karma5_K1_ara_best_11ara": (0.0291, [0.0127, 0.0426])}
+
+
+def z3_acik(n_boot=2000) -> int:
+    dizi = list(csv.DictReader(open(KLASOR / "z3_acik_dizi.csv", encoding="utf-8", newline="")))
+    with gzip.open(KLASOR / "z3_acik_tespitler.csv.gz", "rt", encoding="utf-8", newline="") as fh:
+        tesp = list(csv.DictReader(fh))
+    hepsi_tutuyor = True
+    rng = np.random.default_rng(0)  # ön kayıtlı koşudaki gibi tek üreteç; modeller CSV sırasıyla çeker
+    for model in dict.fromkeys(d["model"] for d in dizi):
+        dz = [d for d in dizi if d["model"] == model]
+        ad = [d["dizi"] for d in dz]
+        ng = np.array([int(d["gt_kisi"]) for d in dz], float)
+        nd = len(dz)
+        kol = {}
+        for kip in ("2x2", "2x2+z3"):
+            P, D, F = [], [], []
+            for s in tesp:
+                if s["model"] == model and s["kip"] == kip:
+                    P.append(float(s["puan"])); D.append(s["eslesti"] == "1"); F.append(ad.index(s["dizi"]))
+            P, D, F = np.array(P), np.array(D, bool), np.array(F, int)
+            o = np.argsort(-P, kind="stable")
+            kol[kip] = (D[o], F[o])
+        bir = np.ones(nd)
+        a0, a1 = ap(*kol["2x2"], ng, bir), ap(*kol["2x2+z3"], ng, bir)
+        fark = np.zeros(n_boot)
+        for b in range(n_boot):
+            w = np.bincount(rng.integers(0, nd, nd), minlength=nd).astype(float)
+            fark[b] = ap(*kol["2x2+z3"], ng, w) - ap(*kol["2x2"], ng, w)
+        ga = [round(float(np.percentile(fark, q)), 4) for q in (2.5, 97.5)]
+        df = []
+        for i in range(nd):
+            w = (np.arange(nd) == i).astype(float)
+            df.append(ap(*kol["2x2+z3"], ng, w) - ap(*kol["2x2"], ng, w))
+        print(f"{model} ({int(ng.sum())} kişi, {nd} dizi): 2x2 {a0:.4f} -> 2x2+z3 {a1:.4f}, fark {a1 - a0:+.4f}, "
+              f"%95 GA [{ga[0]:+.4f}, {ga[1]:+.4f}]; {sum(v > 0 for v in df)}/{nd} dizide artı")
+        print("  dizi başına fark: " + ", ".join(f"{a} {v:+.4f}" for a, v in zip(ad, df)))
+        bek = Z3_ACIK_BEKLENEN.get(model)
+        tutuyor = bek is not None and (round(a1 - a0, 4), ga) == bek
+        hepsi_tutuyor &= tutuyor
+        print("  ön kayıtlı koşuyla birebir:", "EVET" if tutuyor else f"HAYIR (beklenen {bek})")
+    return 0 if hepsi_tutuyor else 1
+
+
 def main() -> int:
+    if "--z3-acik" in sys.argv[1:]:
+        return z3_acik()
     satir, durak = oku()
     print(f"{len(durak)} durak, {sum(int(d['kare']) for d in durak)} kare")
     sonuc, p_tum = {}, {}
