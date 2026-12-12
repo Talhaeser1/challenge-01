@@ -24,9 +24,11 @@ sudo apt update
 sudo apt install t3-gem-o1-edgeai git
 git clone https://github.com/<kullanici-adi>/<fork-adi>.git
 cd challenge-01
+sudo -i                       # root kabuğu; aşağıdaki satırlar bu kabukta, AYRI AYRI yazılır
 source /opt/t3-edgeai-env
-sudo -E python3 takimlar/gozcu/src/canli_3280.py --kaynak imx219-ham --kip 2x2 --port 8080
-sudo python3 olcum/calistir.py --takim gozcu
+cd <depo-yolu>/challenge-01
+python3 takimlar/gozcu/src/canli_3280.py --kaynak imx219-ham --kip 2x2 --port 8080
+python3 olcum/calistir.py --takim gozcu
 ```
 
 Test seti değerlendirmesi için depo kökünde `sudo python3 olcum/calistir.py --takim gozcu` komutu kullanılır. Canlı kamera uygulamasının kart üzerindeki doğrulaması: Kart üstünde ölçülecek (henüz ölçülmedi). Kart günü adımları (kamera modu, derleme, ölçüm, demo): `docs/kart_gunu.md`.
@@ -74,7 +76,7 @@ Test seti 25 kişiden oluşur (ayrıntı: `test-seti/README.md`). Ölçüm bilgi
 
 Jürinin koşacağı varsayılan (`KIP=2x2 ./degerlendir.sh`), CPU'da float ile **0,462** verir. Kartta TIDL 8 bit ile sonuç farklı olabilir, çünkü yeni model henüz derlenmedi. Eski model aynı kodla tam karede 0,130, 2×2'de 0,247 vermişti.
 
-**Parçalı çıkarım (varsayılan, `KIP=2x2 ./degerlendir.sh`):** Model tam karenin yanında, kareyi %20 örtüşen 2×2 parçaya bölüp her parçayı da ayrı çalıştırır. Parça kenarına değen (kesilmiş) kutular atılır, kalanlar sınıf bazında NMS ile birleştirilir. Bedeli: model bir kare için 5 kez çalışır (bilgisayar CPU'sunda kare başına yaklaşık 110 ms yerine 590–920 ms). Kartta hız kart gelince ölçülecek. Tek çıkarımlı eski davranış: `KIP=tam`.
+**Parçalı çıkarım (varsayılan, `KIP=2x2 ./degerlendir.sh`):** Model tam karenin yanında, kareyi %20 örtüşen 2×2 parçaya bölüp her parçayı da ayrı çalıştırır. Parça kenarına değen (kesilmiş) kutular atılır, kalanlar sınıf bazında NMS ile birleştirilir. Bedeli: model bir kare için 5 kez çalışır (bilgisayar CPU'sunda, karma5 ile 100 karelik ölçümde kare başına ortalama 337 ms; tam karede yaklaşık 5 kat daha az çıkarım). Kartta hız kart gelince ölçülecek. Tek çıkarımlı eski davranış: `KIP=tam`.
 
 Çözünürlük notu: bu test seti 1920×1080'dir. Burada her parça 1067×600 olup modele 1,2 kat **büyütülerek** girer; yeni piksel bilgisi gelmez, yalnız nesneler model girişinde daha büyük görünür. Yukarıdaki kazanç bu yüzden hedef düzenin kazancı sayılmaz. Hedef düzende kamera 3280×1845 verir. Tam kare ×0,39 küçültülür, her parça (1822×1025) ise ×0,70 küçültülür. Yani parça, tam karenin küçültmede kaybettiği ayrıntıyı geri getirir.
 
@@ -82,16 +84,18 @@ Jürinin koşacağı varsayılan (`KIP=2x2 ./degerlendir.sh`), CPU'da float ile 
 
 70 m'de sonuç hâlâ zayıftır. Bu irtifada kişiler model girişinde birkaç piksel kaplar, 1920 genişlikli karede de yeni ayrıntı yoktur. karma5 eğitiminde NOMAD kareleri de var. Test setinin 25 NOMAD dizisinin hiçbiri karma5 eğitim listesinde yok (12 Aralık'ta denetlendi).
 
-### Sahne seçici (Z14): ön sonuç, kanıt değil
+### Sahne seçici (Z14): denendi, geçerli ölçümde tutmadı
 
-`--kip z14`, sabit kamerada her parçayı her karede çalıştırmak yerine sahneden öğrenir. Çalışma sırasında görülen güvenilir insan tespitlerinden "ayak satırı → insan boyu" doğrusu kestirilir. Bir parçada beklenen en küçük insan boyu tam kare model girişinde 24 pikselin altındaysa o parça çalışır, değilse atlanır. Sahnenin ilk 10 karesinde ve sonra her 50 karede bir dört parça da çalışır (keşif). Eğitim gerektirmez, yalnız numpy kullanır. Eşik (24 px = modelin en ince ızgara adımı 8 px × 3) ölçüm verisine bakılmadan, ölçümden önce kayda geçirildi.
+`--kip z14`, sabit kamerada her parçayı her karede çalıştırmak yerine sahneden öğrenir. Çalışma sırasında görülen güvenilir insan tespitlerinden "ayak satırı → insan boyu" doğrusu kestirilir. Bir parçada beklenen en küçük insan boyu tam kare model girişinde 24 pikselin altındaysa o parça çalışır, değilse atlanır. Sahnenin ilk 10 karesinde ve sonra her 50 karede bir dört parça da çalışır (keşif). Eğitim gerektirmez, yalnız numpy kullanır. Parametreler ölçümden önce kayda geçirildi.
 
-| Ölçüm (bilgisayar, float, CPU) | Zor kişi AP@0.5 | Kare başına çıkarım |
+Fikir, kendi çektiğimiz bir karlı sokak videosunun ara sonucundan doğdu. Sonra ölçüm kuralları önceden yazılıp **ayrı bir videoda** sınandı. Koşullar: elde 4K çekim, yazılımla sabitlendi, 3280×1845'e küçültüldü; kişiler yoldan geçenler, görüntüler yayımlanmadı. Model karma5 (ara ağırlık), eğitim 1280, bilgisayar CPU'sunda float.
+
+| Ölçüm | Zor kişi AP@0.5 farkı (2×2'ye göre) | Kare başına çıkarım |
 |---|---:|---:|
-| Tam kare + 2×2 (B_2x2) | 0,678 | 5 |
-| Z14 sahne seçici | 0,712 (fark +0,035, %95 güven aralığı [0,000, +0,185]) | 2,25 |
+| Fikri doğuran video (3 durak) | Z14 +0,035 [0,000, +0,185]; tam kare +0,058 | Z14 2,25; tam kare 1; 2×2 5 |
+| **Geçerli ölçüm, ayrı video (5 durak, 120 kare)** | **Z14 −0,010 [−0,031, +0,012]**; tam kare −0,017 | Z14 3,34; 2×2 5 |
 
-Koşullar: kendi çektiğimiz tek bir karlı sokak videosu (elde 4K çekim, yazılımla sabitlendi; kişiler yoldan geçenler, görüntüler yayımlanmadı). Eğitim çözünürlüğü 1280, bakılan kare 3280×1845. Model, teslim edilen karma5'in eğitim sırasındaki bir **ara ağırlığıdır**; son ağırlıkla bu ölçüm yinelenmedi. Fikir bu videonun ara sonucundan doğduğu için bu sayı kanıt değil, ön sonuçtur. Güven aralığının alt ucu 0'dır, yani "daha iyi" denemez. Söylenebilecek olan şudur: bu videoda 2×2'ye yakın doğruluk yaklaşık yarı çıkarımla alındı. Geçerli ölçüm, ayrı videolarda ve kartta yapılacak.
+Sonuç: Z14 geçerli ölçümde 2×2'den iyi değil; "aynı doğruluk, daha az çıkarım" iddiası da önceden yazdığımız eşiği (güven aralığının alt ucu −0,02'nin üstünde) geçmedi. Bu yüzden varsayılan kip 2×2 kaldı; Z14 yalnız deneysel seçenek olarak duruyor. Aynı süreçte 13 eğitimsiz aday daha denendi (iz tutma, bellek, kar temizleme, kontrast artırma vb.); hiçbiri önceden belirlenen kabul eşiğini her veri parçasında tutarlı geçmedi. Hata analizimiz kaçırılan kişilerin çoğunun küçük değil, eğilmiş/çömelmiş, tepeden görünen ya da yarı örtülü olduğunu gösterdi; bu yüzden çalışma model eğitimine yönlendirildi.
 
 Kar hakkında: karma5'in eğitim verisinde karlı zeminli az sayıda drone karesi var (eğitim satırlarının yaklaşık %0,5'i). Etiketli gerçek kar yağışı ya da sabit kamera kar görüntüsü yok. Başlangıç zincirindeki VisDrone ve Okutama-Action'da kar sahnesi olup olmadığı doğrulanmadı. NOMAD'da kış kareleri bulunduğu belirtiliyor; karma5'e girenlerden hangilerinin karlı olduğuna bakılmadı.
 
