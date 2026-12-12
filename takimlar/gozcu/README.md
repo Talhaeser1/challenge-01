@@ -82,11 +82,11 @@ Kartın CSI kamerası için `src/canli_3280.py`, USB kamera için `src/canli.py`
 Teslim modeli kendi eğittiğimiz **karma5**'tir.
 
 
-- **Mimari:** Ultralytics YOLO26n, 2 sınıf (0 = taşıt, 1 = insan), 1280×736 giriş, yaklaşık 2,5 milyon parametre. Model ham özellik haritaları üretir; kutu çözme `src/tespit.py` içinde yapılır.
+- **Mimari:** Ultralytics YOLO26n, 2 sınıf (0 = taşıt, 1 = insan), 1280×736 giriş, 2.389.978 parametre (Conv+BN birleşik, Ultralytics özeti). Model ham özellik haritaları üretir; kutu çözme `src/tespit.py` içinde yapılır.
 - **Biçim:** ONNX opset 17 (`model/model.onnx`). Ayrıntı: `model/README.md`.
-- **Eğitim zinciri:** COCO ile önceden eğitilmiş YOLO26n aşamalı olarak ince ayarlandı: VisDrone-DET gündüz → VisDrone + Okutama-Action (eski teslim modeli) → NOMAD → karma5.
-- **karma5 verisi:** Tulpar TRAIN (4K karelerin tamamı ve aynı karelerden kartın 2×2 geometrisiyle üretilen parçalar) ve NOMAD kareleri. Sınıflar taşıt/insan olarak birleştirildi. Tam liste ve oranlar depoda yok (`model/README.md`). Veri depoda paylaşılmıyor.
-- **Eğitim ayarları:** giriş 1280, AdamW, öğrenme oranı 0,0003, yığın 6, sabit tur sayısı yerine erken durdurma (sabır 20); doğrulamada en iyi tur seçildi. Tek ekran kartlı bilgisayarda eğitildi. Betikler: `training/egit_yolo26n.py` (YOLO26n), `training/yolox/` (YOLOX yedeği); dönüştürme ve derleme `training/` altında.
+- **Eğitim zinciri:** COCO ile önceden eğitilmiş YOLO26n aşamalı olarak ince ayarlandı: VisDrone-DET gündüz → VisDrone + Okutama-Action (eski teslim modeli) → NOMAD → karma5. Dört aşamanın ayarları `training/egit_yolo26n.py` içinde (aşama 4 = karma5).
+- **karma5 verisi:** 48.834 satırlık eğitim listesi (46.857 tekil kare, 141.783 insan kutusu): VisDrone-DET, Okutama-Action, NOMAD, Tulpar TRAIN, TEKNOFEST HYZ 2025 oturum kareleri ve takımın elle etiketlediği TEKNOFEST 2026 örnek videosu. Tam kareler (1280'e küçültülmüş) ve 4K karelerden kartın 2×2 geometrisiyle kesilen parçalar birlikte. Kaynak bazında satır/kare sayıları ve lisans durumu: `model/README.md`. Sınıflar taşıt/insan olarak birleştirildi. Veri depoda paylaşılmıyor.
+- **Eğitim ayarları (karma5):** başlangıç NOMAD aşamasının ağırlığı, giriş 1280, AdamW, öğrenme oranı 0,0003, warmup 1, yığın 6, ölçek artırımı 0,3, en çok 300 tur ve erken durdurma (sabır 20); doğrulamada en iyi tur seçildi (doğrulama mAP50 0,686). Değerler ağırlık dosyasının eğitim kaydından okundu. Not: 1. aşama (VisDrone) erken durdurmasız, sabit 40 turdur. Tek ekran kartlı bilgisayarda eğitildi. Betikler: `training/egit_yolo26n.py` (YOLO26n), `training/yolox/` (YOLOX yedeği); dönüştürme ve derleme `training/` altında.
 - **Çözünürlük:** eğitim 1280. Kartta bakılan kare 3280×1845: tam kare ×0,39, 2×2 parça ×0,70 küçültülerek modele girer.
 - **Metrik seçimi:** mAP@0.5. Küçük nesnelerde birkaç piksellik konum farkı IoU'yu belirgin etkileyebildiği için 0,5 IoU eşiği seçildi. Sınıf bazında AP, her sınıfın etiket sayısı ve 0,25 çalışma eşiğinde kesinlik/duyarlılık da `sonuc.json`'a yazılır.
 - **Sızıntı denetimi:** karma5 eğitiminde NOMAD kareleri var. Jüri test setinin 25 NOMAD dizisinin hiçbiri karma5 eğitim listesinde yok (12 Aralık'ta denetlendi).
@@ -172,7 +172,7 @@ Demo videosu kart geldikten sonra kesintisiz tek çekimle (30–90 sn) kaydedile
 
 ## Bu yarışmadaki katkı
 
-Çalışma, TEKNOFEST Havacılıkta Yapay Zeka hazırlığı için bilgisayarda geliştirilen modelden türetildi. Bu yarışma kapsamında karma5 ince ayarı, ONNX aktarımı, kutu çözmenin model dışına alınması, PyTorch-ONNX eşdeğerlik kontrolü, TIDL derleme ve 8 bit nicemleme hazırlığı, kartta çalıştırmaya yönelik çıkarım kodu (3280×2464 kamera modu kurulumu ve 16:9 kırpım dahil), ölçüm betiği, 2×2 tarama, Z3 boy haritası ve Z14 sahne seçici hazırlandı. Benzer ölçek ve bölge seçimi fikirleri yayında var (ör. AdaScale, ClusDet); literatürle ayrıntılı karşılaştırma tamamlanmadı.
+Çalışma, TEKNOFEST Havacılıkta Yapay Zeka hazırlığı için bilgisayarda geliştirilen modelden türetildi. Bu yarışma kapsamında karma5 ince ayarı, ONNX aktarımı, kutu çözmenin model dışına alınması, PyTorch-ONNX eşdeğerlik kontrolü (`training/esdegerlik.py`), TIDL derleme ve 8 bit nicemleme hazırlığı, kartta çalıştırmaya yönelik çıkarım kodu (3280×2464 kamera modu kurulumu ve 16:9 kırpım dahil), ölçüm betiği, 2×2 tarama, Z3 boy haritası ve Z14 sahne seçici hazırlandı. Benzer ölçek ve bölge seçimi fikirleri yayında var (ör. AdaScale, ClusDet); literatürle ayrıntılı karşılaştırma tamamlanmadı.
 
 ## Kullanılan yapay zekâ araçları
 
@@ -189,6 +189,8 @@ Claude, ChatGPT ve DeepSeek; kod yazımı, deney planlama, hata ayıklama, belge
   - Test seti: NOMAD, CC BY 4.0 (atıf `test-seti/README.md` içinde).
   - Eğitim: VisDrone-DET (AISKYEYE ekibi, Tianjin Üniversitesi). Resmi GitHub sayfasında açık bir lisans metni yoktur; veri akademik araştırma amacıyla kullanılmış ve depoda paylaşılmamıştır.
   - Eğitim: Okutama-Action. Resmi indirme formuna göre yalnız akademik araştırma içindir, yeniden dağıtılamaz ve ticari kullanılamaz. Veri yalnız eğitimde kullanılmış, depoda paylaşılmamıştır.
-  - Eğitim: Tulpar (Roboflow'da paylaşılan TEKNOFEST tarzı drone veri seti). Lisans: takım beyanı, kullanım izni var. Lisans metni ve kaynak adresi birincil kaynaktan doğrulanmadı. Veri yalnız eğitimde kullanılmış, depoda paylaşılmamıştır.
+  - Eğitim: Tulpar (Roboflow'da paylaşılan TEKNOFEST tarzı drone veri seti). Takım beyanıyla kullanılıyor; lisans metni ve kaynak adresi birincil kaynaktan doğrulanmadı. Veri yalnız eğitimde kullanılmış, depoda paylaşılmamıştır.
+  - Eğitim: TEKNOFEST Havacılıkta Yapay Zekâ 2025 oturum kareleri (O1–O3, RGB). Takım beyanıyla yalnız ekip içi eğitimde, kaynak gösterilerek kullanılıyor; yeniden dağıtılmaz; lisans metni birincil kaynaktan doğrulanmadı. Depoda paylaşılmamıştır.
+  - Eğitim: TEKNOFEST 2026 örnek videosu (kareleri takım elle etiketledi). Takım beyanıyla kullanılıyor; lisans metni doğrulanmadı. Depoda paylaşılmamıştır.
   - Eğitim: NOMAD (CC BY 4.0). Test setindeki 25 NOMAD dizisi karma5 eğitiminde yok (denetlendi).
 - **Diğer yazılımlar:** ONNX Runtime (MIT), OpenCV (Apache-2.0), NumPy (BSD-3-Clause), TI edgeai-tidl-tools (TI lisans koşulları).
