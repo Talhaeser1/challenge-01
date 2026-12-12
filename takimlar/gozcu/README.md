@@ -15,7 +15,7 @@ Jüri test seti (`test-seti/`, NOMAD, 100 kare), bilgisayarda CPU ile float ONNX
 
 Metrik notu: `degerlendir.sh` mAP@0.5'i, etiketi olan sınıfların AP@0.5 ortalaması olarak hesaplar. Bu test setinde taşıt etiketi yoktur (taşıt etiket sayısı 0). Bu yüzden yukarıdaki mAP@0.5 değerleri **fiilen yalnız insan AP@0.5'tir**. Modelin verdiği taşıt kutuları bu sette yalnız kesinliği etkiler.
 
-Z3 boy haritası ardışık kareler ister. Jüri test seti birbirinden bağımsız tek karelerden oluşur; Z3 bu sette etkisizdir ve kullanılmaz. Z3'ün ölçümü kendi çektiğimiz sabit kamera videolarında yapıldı (aşağıda, bölüm 3).
+Z3 boy haritası ardışık kareler ister. Jüri test seti birbirinden bağımsız tek karelerden oluşur; Z3 bu sette etkisizdir ve kullanılmaz. Z3'ün ölçümü kendi çektiğimiz sabit kamera videolarında yapıldı (aşağıda, Sonuçlar → Z3 boy haritası).
 
 ## Problem ve kullanım senaryosu
 
@@ -54,11 +54,14 @@ Test seti değerlendirmesi için depo kökünde `sudo python3 olcum/calistir.py 
 | `2x2` (**varsayılan**) | tam kare + %20 örtüşen 2×2 parça | 5 | her zaman; jüri test seti |
 | `tam` | yalnız tam kare | 1 | hız gerektiğinde |
 | `2x2+z3` | 2x2 + Z3 boy haritası (insan puanı düzeltme, `src/boy_haritasi.py`) | 5 | sabit kamera, ardışık kareler (`tespit.py`, `canli_3280.py`) |
-| `z14` | tam kare + sahne seçicinin gerekli gördüğü parçalar (`src/sahne_secici.py`) | 1–5 | deneysel; geçerli ölçümde tutmadı (bölüm 5) |
+| `z14` | tam kare + sahne seçicinin gerekli gördüğü parçalar (`src/sahne_secici.py`) | 1–5 | deneysel; geçerli ölçümde tutmadı (Sonuçlar → Denedik, tutmadı) |
 
 Kartın CSI kamerası için `src/canli_3280.py`, USB kamera için `src/canli.py` kullanılır. `2x2+z3` ve `z14` kiplerinde kamera yer değiştirirse betik yeniden başlatılmalıdır (öğrenilen harita o sahneye aittir).
 
-## 1. Kendi eğittiğimiz model: karma5
+## Model
+
+Teslim modeli kendi eğittiğimiz **karma5**'tir.
+
 
 - **Mimari:** Ultralytics YOLO26n, 2 sınıf (0 = taşıt, 1 = insan), 1280×736 giriş, yaklaşık 2,5 milyon parametre. Model ham özellik haritaları üretir; kutu çözme `src/tespit.py` içinde yapılır.
 - **Biçim:** ONNX opset 17 (`model/model.onnx`). Ayrıntı: `model/README.md`.
@@ -70,7 +73,11 @@ Kartın CSI kamerası için `src/canli_3280.py`, USB kamera için `src/canli.py`
 - **Sızıntı denetimi:** karma5 eğitiminde NOMAD kareleri var. Jüri test setinin 25 NOMAD dizisinin hiçbiri karma5 eğitim listesinde yok (12 Aralık'ta denetlendi).
 - **Kar hakkında:** karma5'in eğitim verisinde karlı zeminli az sayıda drone karesi var (eğitim satırlarının yaklaşık %0,5'i). Etiketli gerçek kar yağışı ya da sabit kamera kar görüntüsü yok. VisDrone ve Okutama-Action'da kar sahnesi olup olmadığı doğrulanmadı.
 
-## 2. 2×2 tarama: uzak küçük insan için
+## Sonuçlar
+
+Özet tablo en üstteki doğruluk merdivenidir. Aşağıda her adımın ayrıntısı, Z3 ölçümü, kartta ölçülecekler ve tutmayan denemeler var. Sayıların tamamı bilgisayar ölçümüdür (kart henüz yok).
+
+### 2×2 tarama: uzak küçük insan için
 
 Model tam karenin yanında, kareyi %20 örtüşen 2×2 parçaya bölüp her parçayı da ayrı çalıştırır. Parça kenarına değen (kesilmiş) kutular atılır, kalanlar sınıf bazında NMS (IoU 0,5) ile birleştirilir. Kartın 3280×1845 karesinde tam kare ×0,39 küçülürken parça (1822×1025) ×0,70 küçülür; yani parça, tam karenin küçültmede kaybettiği ayrıntıyı geri getirir. Bedeli kare başına 5 çıkarımdır (bilgisayar CPU'sunda karma5 ile 100 karede kare başına ortalama 337 ms).
 
@@ -90,7 +97,7 @@ Jüri test setinin irtifa kırılımı:
 
 Bu setin sınırları: (a) jüri test seti 1920×1080'dir; parçalar (1067×600) modele 1,2 kat **büyütülerek** girer, yeni piksel bilgisi gelmez. Buradaki kazanç hedef düzenin kazancı sayılmaz; hedef düzene yakın olan 3280 genişlikli NOMAD satırıdır. (b) İki küme de drone görüntüsüdür (30–70 m irtifa). Hedef senaryomuz yüksekte duran sabit kameradır; bu setler yalnız genellemeyi gösterir. (c) 70 m'de kişiler model girişinde birkaç piksel kaplar; sonuç hâlâ zayıftır.
 
-## 3. Z3 boy haritası: sahneden insan boyunu öğrenmek
+### Z3 boy haritası: sahneden insan boyunu öğrenmek
 
 Sabit kamerada bir insanın görüntüdeki boyu, ayağının bulunduğu satıra bağlıdır: uzakta (üstte) küçük, yakında (altta) büyük. Z3 bunu çalışırken öğrenir:
 
@@ -110,7 +117,7 @@ Eğitim gerektirmez, ek çıkarım yapmaz, yalnız numpy kullanır (`src/boy_har
 
 Okuma: tüm kişilerde artış anlamlı. Ön kayıttaki ana kabul ölçütü (zor kişide ≥ +0,03 ve GA alt ucu > 0) ise GA alt ucu negatif olduğu için **geçilmedi**. Test küçüktür: 263 kişi, 23 zor kişi. Artış, ayar videosuyla aynı manzaradaki 3 duraktan geldi; yeni manzaradaki kişili tek durakta fark 0, kalan iki durakta fark hesaplanamadı. Bu testte tam kare (0,448) 2×2'den (0,431) yüksekti; kişiler büyüktü (tam kare model girişinde 16 pikselin altında kişi yok). Bu yüzden Z3 varsayılan değil, sabit kamera için seçenek (`--kip 2x2+z3`).
 
-## 4. Hızlandırıcı planı ve kartta ölçülecekler
+### Hızlandırıcı planı ve kartta ölçülecekler
 
 Kart henüz elimizde değil. Kartta ölçülecek her şey bu tabloda toplandı; README'nin başka yerindeki sayılar bilgisayar ölçümüdür.
 
@@ -125,7 +132,7 @@ Kart henüz elimizde değil. Kartta ölçülecek her şey bu tabloda toplandı; 
 
 Ön işleme, kutu çözme ve çizim CPU'da (A53) yürür; model grafiğinin derlenmiş düğümleri C7x'te çalışacak şekilde hazırlandı.
 
-## 5. Denedik, tutmadı
+### Denedik, tutmadı
 
 Her aday tek değişkenli olarak, parametreleri ölçümden önce kayda geçirilerek ve aynı durak düzeyi istatistikle ölçüldü (ön kayıt + kilitli test). Ölçülenler (insan AP@0.5, 2×2'ye göre fark):
 
