@@ -263,7 +263,7 @@ Claude, ChatGPT ve DeepSeek; kod yazımı, deney planlama, hata ayıklama, belge
 - **Veri lisansları:**
   - Test seti: NOMAD, CC BY 4.0 (atıf `test-seti/README.md` içinde).
   - Eğitim: VisDrone-DET (AISKYEYE ekibi, Tianjin Üniversitesi). Resmi GitHub sayfasında açık bir lisans metni yoktur; veri akademik araştırma amacıyla kullanılmış ve depoda paylaşılmamıştır.
-  - Eğitim: Okutama-Action. Resmi indirme formuna göre yalnız akademik araştırma içindir, yeniden dağıtılamaz ve ticari kullanılamaz. Veri yalnız eğitimde kullanılmış, depoda paylaşılmamıştır.
+  - Eğitim: Okutama-Action. Takımın okuduğu indirme formuna göre yalnız akademik araştırma içindir, yeniden dağıtılamaz ve ticari kullanılamaz (13 Aralık denetiminde birincil kaynakta doğrulanmadı: GitHub sayfasında lisans metni yok; tüm veri/ağırlık lisanslarının denetimi `model/README.md` → Veri ve ağırlık lisansları). Veri yalnız eğitimde kullanılmış, depoda paylaşılmamıştır.
   - Eğitim: Tulpar (Roboflow'da paylaşılan TEKNOFEST tarzı drone veri seti). Takım beyanıyla kullanılıyor; lisans metni ve kaynak adresi birincil kaynaktan doğrulanmadı. Veri yalnız eğitimde kullanılmış, depoda paylaşılmamıştır.
   - Eğitim: TEKNOFEST Havacılıkta Yapay Zekâ 2025 oturum kareleri (O1–O3, RGB). Takım beyanıyla yalnız ekip içi eğitimde, kaynak gösterilerek kullanılıyor; yeniden dağıtılmaz; lisans metni birincil kaynaktan doğrulanmadı. Depoda paylaşılmamıştır.
   - Eğitim: TEKNOFEST 2026 örnek videosu (kareleri takım elle etiketledi). Takım beyanıyla kullanılıyor; lisans metni doğrulanmadı. Depoda paylaşılmamıştır.

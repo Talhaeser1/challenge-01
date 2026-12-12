@@ -1,0 +1,28 @@
+training/esdegerlik.py koşu günlüğü (PyTorch .pt <-> model/model.onnx, ONNX Runtime CPU)
+Tarih: 13 Aralık 2026. Makine: bilgisayar, CPU (kart değil).
+Sürümler: Python 3.12.10 | numpy 2.5.5 | torch 2.15.0+cpu | ultralytics 8.4.220 | onnxruntime 1.32.0 | opencv 5.1.0 | Windows 11
+
+Komut (takım klasöründe; ağırlık dosyası depoda yok, yolu <agirlik> ile gösterildi):
+  python training/esdegerlik.py --agirlik <agirlik>/karma5_K1_best_kopya.pt --onnx model/model.onnx \
+      --goruntu test-seti/goruntuler/actor049_a30_f1456.jpg test-seti/goruntuler/actor021_a50_f0930.jpg
+Çıkış kodu: 0
+
+Girdi SHA256:
+4bff5e6419a7846073103bee437c9e0e4a3aa4704c17a71d7665758cadf2a8dc  karma5_K1_best_kopya.pt (depoda yok)
+6577a9953c546a2692bb4b29892de4d679bc6f477729e1e894ea31b33d371330  model.onnx
+8ed608537fb1e3b01460ba7c0ef0ca787f322d38e6be33f57362760b627d7d08  actor049_a30_f1456.jpg
+d13f6b4a893271e85acc7235e81918e86f61be809b357cbee6ed8aaa9ba8bee8  actor021_a50_f0930.jpg
+6f7a588ee48b63e861024eefc0aaab42040d0dcc7f31782c76a4a695e7a66d4c  esdegerlik.py
+95d40f782d6b94ddfa1682d1bc0d7685efbc16635eb15a04c8e2efee0e750d87  disa_aktar.py
+
+Betik çıktısı (olduğu gibi):
+YOLO26n summary (fused): 122 layers, 2,389,978 parameters, 0 gradients, 5.4 GFLOPs
+YOLO26n summary (fused): 122 layers, 2,389,978 parameters, 0 gradients, 5.4 GFLOPs
+ONNX model.onnx: giriş 1x3x736x1280, uç ham6, çıktılar ['kutu8', 'sinif8', 'kutu16', 'sinif16', 'kutu32', 'sinif32']
+rastgele (tohum 0): PyTorch-ONNX en büyük mutlak fark 0.00202, çıktı büyüklüğü 70.58, bağıl 2.87e-05; SPPF 5x5 - iki 3x3 fark 0
+actor049_a30_f1456.jpg: PyTorch-ONNX en büyük mutlak fark 0.0123, çıktı büyüklüğü 200.3, bağıl 6.12e-05; SPPF 5x5 - iki 3x3 fark 0
+actor021_a50_f0930.jpg: PyTorch-ONNX en büyük mutlak fark 0.0167, çıktı büyüklüğü 427.6, bağıl 3.90e-05; SPPF 5x5 - iki 3x3 fark 0
+SONUÇ: EŞDEĞER (en büyük bağıl fark 6.12e-05, eşik 0.0001)
+
+Not: 12 Aralık koşusunda (model/README.md) test setinden başka iki kare kullanılmıştı (0,0044 ve 0,0090; bağıl en çok
+2,9e-5). Bu koşudaki kareler farklıdır; en büyük bağıl fark 6,1e-5 ve eşik 1e-4'ün altındadır.

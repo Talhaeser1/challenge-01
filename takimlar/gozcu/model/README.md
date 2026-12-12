@@ -21,7 +21,8 @@ Dosyalar depo içindedir; `indir.txt` kullanılmıyor.
   PyTorch ↔ ONNX (ORT CPU) en büyük çıktı farkı: 3 gerçek 3280×1845 karede 0,0065–0,0178, rastgele girişte 0,0020.
   Çıktı büyüklüğü 250–420 olduğu için bağıl fark yaklaşık 3e-5'tir. Denetim betiği: `training/esdegerlik.py`
   (12 Aralık'ta yeniden koşuldu: rastgele giriş 0,0020, test setinden 2 karede 0,0044 ve 0,0090; en büyük bağıl
-  fark 2,9e-5; SPPF 5×5 → iki 3×3 dönüşümünün farkı 0).
+  fark 2,9e-5; SPPF 5×5 → iki 3×3 dönüşümünün farkı 0). 13 Aralık koşusunun tam günlüğü (girdi SHA256'ları, sürüm
+  satırları, betik çıktısı): `docs/sonuclar/esdegerlik_gunlugu.txt` (başka iki test karesinde bağıl fark en çok 6,1e-5).
 - Eğitim çözünürlüğü 1280 (giriş 1280×736). Kartta bakılan kare 3280×1845: tam kare ×0,39, 2×2 hücre ×0,70.
 - Eğitim zinciri: COCO → VisDrone-DET (gündüz) → VisDrone + Okutama-Action (eski teslim modeli) → NOMAD ince ayarı →
   karma5. Aşama ayarları `training/egit_yolo26n.py` içinde (aşama 4 = karma5); değerler ağırlık dosyalarındaki
@@ -39,7 +40,7 @@ sınıfa eşlendi.
 | Kaynak | Tam kare: satır (tekil) | 2×2 parça: satır | Lisans / kullanım durumu |
 |---|---:|---:|---|
 | VisDrone-DET (gündüz) | 2.190 (2.190) | — | Resmi sayfada açık lisans metni yok; akademik araştırma amacıyla |
-| Okutama-Action TRAIN | 2.417 (2.417) | — | Yalnız akademik araştırma; yeniden dağıtılamaz |
+| Okutama-Action TRAIN | 2.417 (2.417) | — | Takımın indirme formu okumasına göre yalnız akademik araştırma, yeniden dağıtılamaz (birincil kaynakta doğrulanmadı; aşağıya bakın) |
 | Okutama-Action TRAIN, yatan kişi kareleri | 1.399 (1.399) | — | aynı |
 | NOMAD (test setindeki 25 kişi hariç) | 1.512 (504; her kare 3 kez) | — | CC BY 4.0 |
 | Tulpar TRAIN | 13.134 (13.134) | 16.096 | Takım beyanıyla kullanılıyor; lisans metni ve kaynak adresi doğrulanmadı |
@@ -49,7 +50,10 @@ sınıfa eşlendi.
 
 - Kutu sayısı: 46.857 tekil görüntüde 141.783 insan ve 290.314 taşıt kutusu (aynı listeyle yapılan zor örnek
   taramasının kare bazında kaydından; her tekil görüntü bir kez sayıldı, tekrar satırları sayılmadı).
-- Bölme: eğitim bu liste; doğrulama ayrı bir liste (`karma5_dogrulama`).
+- Bölme: eğitim bu liste; doğrulama ayrı bir liste (`karma5_dogrulama`): **582 kare** (22'si etiketsiz arka plan),
+  iki sınıf toplamı **20.291 kutu** (Ultralytics val günlüğü, 12 Aralık ara ölçümü; sınıf bazında kutu sayısı bu
+  günlükte yok). Aynı ölçümde teslim ağırlığı mAP50 0,685, mAP50-95 0,378 verdi (eğitim kaydındaki 0,686 / 0,376
+  ile aynı liste, ayrı koşu).
   Jüri test setinin 25 NOMAD kişisi eğitim listesinde yok (liste 12 Aralık'ta tarandı); Tulpar satırlarının hepsi
   `tulpar_train` klasöründen. TEKNOFEST 2026 örnek videosunun 969 karesi eğitimde olduğu için bu video bağımsız test
   sayılmaz.
@@ -57,12 +61,50 @@ sınıfa eşlendi.
   ölçek artırımı 0,3, en çok 300 tur, erken durdurma sabır 20, seed 0. Teslim ağırlığı doğrulamada en iyi tur:
   mAP50 0,686, mAP50-95 0,376 (doğrulama listesinde, Ultralytics val).
 
+### Veri ve ağırlık lisansları: birincil kaynak denetimi (13 Aralık 2026)
+
+Yalnız kaynağın kendi sayfasında okunan lisans "doğrulandı" sayıldı. Diğerleri "doğrulanmadı"dır; bu, verinin lisanssız
+olduğu anlamına gelmez, yalnız bizim birincil kaynaktan gösteremediğimiz anlamına gelir. Eğitim verisinin hiçbiri depoda
+paylaşılmıyor.
+
+| Veri / ağırlık | Nerede kullanıldı | Birincil kaynak | Bulunan | Durum |
+|---|---|---|---|---|
+| NOMAD | test seti, eğitim | github.com/ArtRuss/NOMAD (README) | CC BY 4.0 | doğrulandı |
+| MOTChallenge MOT17 | yalnız Z3 açık veri ölçümü | motchallenge.net/data/MOT17/ | CC BY-NC-SA 3.0; bazı diziler üçüncü taraf kaynaklı, onların koşulları ek olarak geçerli olabilir | doğrulandı |
+| MOTChallenge MOT15, MOT20 | yalnız Z3 açık veri ölçümü | motchallenge.net/data/MOT15/, /MOT20/ | CC BY-NC-SA 3.0 (12 Aralık'ta okundu, `docs/veri_kaynagi_acik.md`) | 12 Aralık'ta doğrulandı |
+| Ultralytics YOLO26n (ağırlıkların kaynağı) | model | github.com/ultralytics/ultralytics (README) | AGPL-3.0 (ticari kullanım için ayrı kurumsal lisans) | doğrulandı |
+| VisDrone-DET | eğitim | github.com/VisDrone/VisDrone-Dataset | README'de lisans metni yok, LICENSE dosyası yok | lisans metni bulunamadı |
+| Okutama-Action | eğitim | github.com/miquelmarti/Okutama-Action | README'de lisans metni yok; "yalnız akademik" ifadesi indirme formundan, bu denetimde açılmadı | doğrulanmadı |
+| COCO (ilk ön eğitim, Ultralytics) | model zinciri | cocodataset.org kullanım koşulları | sayfa metni bu denetimde okunamadı | doğrulanmadı |
+| Tulpar | eğitim | kaynak adresi doğrulanmadı | — | doğrulanmadı |
+| TEKNOFEST HYZ 2025 oturum kareleri | eğitim | — | — | doğrulanmadı |
+| TEKNOFEST 2026 örnek videosu | eğitim | — | — | doğrulanmadı |
+
+Şartname (s.8) veri setlerinin "lisans ve kullanım koşullarını ihlal etmemesini" ister; "doğrulanmadı" satırları bu
+yüzden açık risk olarak yazıldı.
+
+### karma6 ince ayar denemesi (teslim edilmedi)
+
+karma5 teslim ağırlığından, zor örnek madenciliğiyle seçilen karelerin ağırlığı artırılmış bir listeyle (28.523 satır)
+ince ayar denendi. Eğitim sürerken alınan ara en iyi ağırlık (12 Aralık 23:45 kopyası; tur numarası bu ölçüm kaydında
+yok) karma5 son ağırlığıyla aynı ayarlarla ölçüldü (Ultralytics val ve 2×2 tarama, eğitim 1280 px):
+
+| Ölçüm | karma5 (teslim) | karma6 ara ağırlık |
+|---|---:|---:|
+| `karma5_dogrulama` mAP50 (582 kare, 1280'e) | 0,685 | 0,695 |
+| `karma5_dogrulama` insan AP50 | 0,591 | 0,608 |
+| Tulpar doğrulama bölümü, 3280×1845, 2×2 (tam kare ×0,39 + 4 parça ×0,70), insan AP50 (4.132 kare, 15.692 insan) | **0,641** | **0,610** |
+| aynı küme, yalnız tam kare, insan AP50 | 0,526 | 0,493 |
+
+Karma doğrulama listesinde küçük bir artış, hedef çözünürlükteki (3280, 2×2) insan AP50'de ise düşüş görüldü. Kartın
+senaryosu 3280 + 2×2 olduğu için teslim modeli **karma5 kaldı**. GA hesaplanmadı; tek ara ağırlık, tek ölçüm.
+
 ### TIDL yapıtları eski modele aittir
 
 `eski/yapitlar_gunduz/` **eski model** `eski/gunduz1280_es_oku.onnx` için derlendi (edgeai-tidl-tools 11_00_06_00, 8 bit, 360/360 düğüm
 C7x'te). Yeni `model.onnx` için kullanılamaz. Kartta TIDL ile çalıştırmadan önce yeni model derlenecek
-(`training/derle_tidl.py`, komut `docs/kart_gunu.md` Adım 5). Derlenene kadar yeni modeli CPU'da çalıştırın:
-`CIHAZ=cpu ./degerlendir.sh`.
+(`training/derle_tidl.py`, komut `docs/kart_gunu.md` Adım 5). Derlenene kadar ek ayar gerekmez: varsayılan
+`CIHAZ=oto`, uyumlu yapıt bulamadığında uyarı yazıp CPU'da çalışır.
 
 ### Sonuçlar (bilgisayar, float, CPU)
 
