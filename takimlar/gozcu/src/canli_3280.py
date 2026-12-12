@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Gözcü — kartta canlı tespit: kameradan (ya da videodan) kare alır, tam kare + 2x2 hücre = 5 çıkarım yapar
-(varsayılan; --kip tam: 1 çıkarım, --kip z14: tam kare + sahne seçicinin seçtiği hücreler), kutuları birleştirir (NMS),
+(varsayılan; --kip tam: 1 çıkarım, --kip z14: tam kare + sahne seçicinin seçtiği hücreler, --kip 2x2+z3: 2x2 + boy
+haritasıyla insan puanı düzeltme, ek çıkarım yok), kutuları birleştirir (NMS),
 çizer; fps ve p50/p95 süreleri yazar. Kart günü adımları: docs/kart_gunu.md.
 
 *** KARTTA DENENMEDİ. ***  Kart (T3 Gemstone O1 / AM67A) elimizde değilken yazıldı. Dizüstünde yalnız CPU ile,
@@ -41,6 +42,7 @@ VARSAYIMLAR (hepsi kartta doğrulanmalı):
   # kart (root, Edge AI ortamı yüklü) - AYRI satırlar:  sudo -i   (sonra)   source /opt/t3-edgeai-env
   python3 src/canli_3280.py --kaynak imx219-ham --kip 2x2 --port 8080
   # sahne seçici (sabit kamera): python3 src/canli_3280.py --kaynak imx219-ham --kip z14 --port 8080
+  # boy haritası (sabit kamera): python3 src/canli_3280.py --kaynak imx219-ham --kip 2x2+z3 --port 8080
 --model ve --artifacts verilmezse depodaki model/model.onnx ve model/yapitlar kullanılır.
 """
 from __future__ import annotations
@@ -63,6 +65,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sahne_secici import SahneSecici  # noqa: E402  (Z14, yalnız numpy)
+from boy_haritasi import BoyHaritasi  # noqa: E402  (Z3, yalnız numpy)
 
 KOK = Path(__file__).resolve().parent.parent  # takım klasörü
 
@@ -191,6 +194,7 @@ class Tespit:
         self._havuz = ThreadPoolExecutor(len(self.oturumlar)) if len(self.oturumlar) > 1 else None
         self.giris_bicimi = "uint8 NHWC BGR" if self.nhwc else "uint8 NCHW RGB" if self.u8 else "float32 NCHW RGB"
         self.secici = SahneSecici(giris_gen=self.gen)  # yalnız --kip z14'te kullanılır
+        self.boy_haritasi = BoyHaritasi()  # yalnız --kip 2x2+z3'te kullanılır
 
     def _hazirla(self, tuval):
         if not self.u8:
@@ -264,6 +268,19 @@ class Tespit:
         """Döndürür: kutular (özgün piksel), puanlar, sınıflar, süreler, (tam kare tuvali, oran, sol, ust)."""
         if mod == "z14":
             return self._tespit_z14(bgr, esik, en_cok, kenar)
+        if mod == "2x2+z3":  # depodaki Tespitci._z3_tespit kuralı (src/boy_haritasi.py)
+            h, w = bgr.shape[:2]
+            ic_esik = esik if esik <= 0.001 else esik ** (1 / 0.7)
+            kutular, puanlar, siniflar, sure, tam_hazir = self.tespit(bgr, "2x2", ic_esik, en_cok, kenar)
+            t0 = time.perf_counter()
+            puanlar = self.boy_haritasi.kare(kutular, puanlar, siniflar, w, h)
+            if esik > ic_esik:
+                m = puanlar >= esik
+                kutular, puanlar, siniflar = kutular[m], puanlar[m], siniflar[m]
+            t = (time.perf_counter() - t0) * 1e3
+            sure["son_isleme_ms"] += t
+            sure["toplam_ms"] += t
+            return kutular, puanlar, siniflar, sure, tam_hazir
         t0 = time.perf_counter()
         h, w = bgr.shape[:2]
         pen = [(0, 0, w, h)] + (pencereler(w, h, 2, self.ortusme) if mod == "2x2" else [])
@@ -733,7 +750,7 @@ def akis(s):
                 o_tam, o_huc = min(tes.yuk / h, tes.gen / w), min(tes.yuk / hh, tes.gen / hw)
                 print(f"kaynak karesi: {ham_boyut[0]}x{ham_boyut[1]} -> işlenen: {w}x{h} | tam kare ölçeği {o_tam:.3f} | "
                       f"2x2 hücre {hw}x{hh}, ölçek {o_huc:.3f}", flush=True)
-                if s.mod in ("2x2", "z14") and o_huc > 1.0:
+                if s.mod in ("2x2", "z14", "2x2+z3") and o_huc > 1.0:
                     print(f"  UYARI: hücre BÜYÜTÜLÜYOR (ölçek {o_huc:.2f} > 1). Kare 3280 değil; 2x2 yeni piksel bilgisi "
                           "getirmez, ölçümlerdeki kazanç beklenmemeli.", flush=True)
                 if w < 3000:
@@ -771,9 +788,10 @@ def arguman_ayristirici():
     a.add_argument("--artifacts", "--yapitlar", default=str(KOK / "model" / "yapitlar"),
                    help="TIDL yapıt klasörü (bu ONNX için derlenmiş). Yoksa CPU.")
     a.add_argument("--kaynak", default="imx219-ham", help="sahte | resim | video | N | gst:... | boru:... | imx219-ham | imx219-isp")
-    a.add_argument("--kip", "--mod", dest="mod", choices=("tam", "2x2", "z14"), default="2x2",
+    a.add_argument("--kip", "--mod", dest="mod", choices=("tam", "2x2", "z14", "2x2+z3"), default="2x2",
                    help="tam: 1 çıkarım; 2x2: tam kare + 4 hücre = 5 çıkarım (varsayılan); "
-                        "z14: tam kare + sahne seçicinin gerekli gördüğü hücreler (sabit kamera; kamera oynarsa yeniden başlat)")
+                        "z14: tam kare + sahne seçicinin gerekli gördüğü hücreler (sabit kamera; kamera oynarsa yeniden başlat); "
+                        "2x2+z3: 2x2 + boy haritası, 5 çıkarım (sabit kamera; kamera oynarsa yeniden başlat)")
     a.add_argument("--kaydet", default=None, help="çizilmiş görüntüyü mp4 olarak yaz (var olanın üzerine yazmaz)")
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
     a.add_argument("--esik", type=float, default=0.25)

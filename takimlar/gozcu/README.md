@@ -1,6 +1,21 @@
-# Yüksekten bakan sabit kamerayla arama-kurtarma alanında insan ve taşıt tespiti (T3 Gemstone O1)
+# Gözcü: sahnesine kendini ayarlayan arama-kurtarma kamerası (T3 Gemstone O1)
 
-T3 Gemstone O1 üzerinde çalışan nesne tespit uygulaması, karta bağlı sabit kameradan gelen yüksek açı görüntüsünde insan ve taşıtları bulur. İHA/drone görüntüleri yalnızca hedeflenen kullanım alanını ve eğitim verisinin kaynaklarından birini tanımlar; yarışma düzeneği drone değildir.
+Gözcü, T3 Gemstone O1 kartına bağlı, yüksekten bakan sabit bir kamerada insan ve taşıt arar. Arama-kurtarma alanında insanlar çoğu zaman uzakta ve küçüktür. Bu yüzden üç şey yaptık: (1) yüksekten bakan görüntüye uygun bir modeli kendimiz eğittik, (2) kareyi tam kare + 2×2 parça olarak tarayıp uzak küçük insanı büyüttük, (3) kamera sabit olduğu için sahneden "bu satırda bir insan kaç piksel olur" bilgisini çalışırken öğrenip tespit puanını buna göre düzelten, eğitim gerektirmeyen bir boy haritası (Z3) ekledik. İHA/drone görüntüleri yalnız hedef kullanım alanını ve eğitim verisinin bir kısmını tanımlar; yarışma düzeneği drone değildir.
+
+## Ne yaptık: doğruluk merdiveni
+
+Jüri test seti (`test-seti/`, NOMAD, 100 kare), bilgisayarda CPU ile float ONNX, `degerlendir.sh`:
+
+| Adım | Model | Kip | İnsan AP@0.5 |
+|---|---|---|---:|
+| Başlangıç | eski model (VisDrone + Okutama-Action) | tam kare | 0,130 |
+| + 2×2 tarama | eski model | tam kare + 2×2 | 0,247 |
+| + kendi eğittiğimiz model | karma5 | tam kare | 0,368 |
+| **Teslim (varsayılan)** | **karma5** | **tam kare + 2×2** | **0,462** |
+
+Metrik notu: `degerlendir.sh` mAP@0.5'i, etiketi olan sınıfların AP@0.5 ortalaması olarak hesaplar. Bu test setinde taşıt etiketi yoktur (taşıt etiket sayısı 0). Bu yüzden yukarıdaki mAP@0.5 değerleri **fiilen yalnız insan AP@0.5'tir**. Modelin verdiği taşıt kutuları bu sette yalnız kesinliği etkiler.
+
+Z3 boy haritası ardışık kareler ister. Jüri test seti birbirinden bağımsız tek karelerden oluşur; Z3 bu sette etkisizdir ve kullanılmaz. Z3'ün ölçümü kendi çektiğimiz sabit kamera videolarında yapıldı (aşağıda, bölüm 3).
 
 ## Problem ve kullanım senaryosu
 
@@ -11,9 +26,8 @@ Arama-kurtarma alanını yüksek açıdan gören sabit bir kamerada küçük gö
 ## Donanım düzeneği
 
 - Kart: T3 Gemstone O1 (TI AM67A), T3 Gemstone OS Minimal v2026.1.
-- Kamera: karta bağlanan sabit konumlu kamera; yarışma sunumunda canlı çevre görüntüsü kullanılacak.
-- Canlı görüntü ve kart üzerindeki tespit çıktısı: Kart üstünde ölçülecek (henüz ölçülmedi).
-- Demo düzenek fotoğrafı: Kart üstünde ölçülecek (henüz ölçülmedi).
+- Kamera: karta bağlanan sabit konumlu kamera (IMX219, 3280×2464 kipi, ortadan 16:9 kırpım 3280×1845); yarışma sunumunda canlı çevre görüntüsü kullanılacak.
+- Kart henüz elimizde değil. Canlı görüntü, kart üstü tespit çıktısı ve düzenek fotoğrafı yok; kartta yapılacak ölçümlerin tamamı aşağıdaki "Kartta ölçülecekler" tablosunda.
 
 ## Kurulum ve çalıştırma
 
@@ -31,73 +45,96 @@ python3 takimlar/gozcu/src/canli_3280.py --kaynak imx219-ham --kip 2x2 --port 80
 python3 olcum/calistir.py --takim gozcu
 ```
 
-Test seti değerlendirmesi için depo kökünde `sudo python3 olcum/calistir.py --takim gozcu` komutu kullanılır. Canlı kamera uygulamasının kart üzerindeki doğrulaması: Kart üstünde ölçülecek (henüz ölçülmedi). Kart günü adımları (kamera modu, derleme, ölçüm, demo): `docs/kart_gunu.md`.
+Test seti değerlendirmesi için depo kökünde `sudo python3 olcum/calistir.py --takim gozcu` komutu kullanılır. Kart günü adımları (kamera modu, derleme, ölçüm, demo): `docs/kart_gunu.md`.
 
-**Çıkarım kipleri** (`--kip`, değerlendirmede `KIP=`): `2x2` **varsayılan**: tam kare + %20 örtüşen 2×2 parça, kare başına 5 çıkarım. `tam`: yalnız tam kare, 1 çıkarım. `z14`: sahne seçici. Tam kare her karede çalışır, 2×2 parçalarından yalnız sahnede beklenen insan boyu küçük olanlar çalışır (`src/sahne_secici.py`; sabit kamera ve ardışık kareler için). Kartın CSI kamerası için `src/canli_3280.py`, USB kamera için `src/canli.py` kullanılır.
+**Çıkarım kipleri** (`--kip`, değerlendirmede `KIP=`):
 
-## Model
+| Kip | Ne yapar | Kare başına çıkarım | Ne zaman |
+|---|---|---:|---|
+| `2x2` (**varsayılan**) | tam kare + %20 örtüşen 2×2 parça | 5 | her zaman; jüri test seti |
+| `tam` | yalnız tam kare | 1 | hız gerektiğinde |
+| `2x2+z3` | 2x2 + Z3 boy haritası (insan puanı düzeltme, `src/boy_haritasi.py`) | 5 | sabit kamera, ardışık kareler (`tespit.py`, `canli_3280.py`) |
+| `z14` | tam kare + sahne seçicinin gerekli gördüğü parçalar (`src/sahne_secici.py`) | 1–5 | deneysel; geçerli ölçümde tutmadı (bölüm 5) |
+
+Kartın CSI kamerası için `src/canli_3280.py`, USB kamera için `src/canli.py` kullanılır. `2x2+z3` ve `z14` kiplerinde kamera yer değiştirirse betik yeniden başlatılmalıdır (öğrenilen harita o sahneye aittir).
+
+## 1. Kendi eğittiğimiz model: karma5
 
 - **Mimari:** Ultralytics YOLO26n, 2 sınıf (0 = taşıt, 1 = insan), 1280×736 giriş, yaklaşık 2,5 milyon parametre. Model ham özellik haritaları üretir; kutu çözme `src/tespit.py` içinde yapılır.
-- **Biçim:** ONNX opset 17 ve TIDL ile derlenmiş yapıtlar.
-- **Dosyalar:** `model/model.onnx` (teslim modeli: karma5). Eski modelin TIDL yapıtları `model/eski/yapitlar_gunduz/` altına taşındı; yeni model için kartta derlenip `model/yapitlar/` altına konacak. Derlenene kadar betikler CPU ile çalışır; komut `docs/kart_gunu.md` Adım 5'te. Ayrıntı: `model/README.md`.
-- **Görev:** Nesne tespiti.
-- **Başarım metriği:** mAP@0.5, iki sınıfın AP@0.5 ortalamasıdır. Küçük nesnelerde birkaç piksellik konum farkı IoU'yu belirgin etkileyebildiği için 0.5 IoU eşiği seçilmiştir. Sınıf dengesizliği genel ortalamayı tek başına yorumlamayı güçleştirebileceğinden sınıf bazında AP ve her sınıfın etiket sayısı da raporlanır; ayrıca 0.25 çalışma eşiğinde kesinlik ve duyarlılık verilir.
-- **Eğitim verisi (teslim modeli karma5):** Başlangıç ağırlığı, VisDrone-DET + Okutama-Action ile eğitilen eski modelin NOMAD ile ince ayarlanmış sürümüdür. karma5 ince ayarında Tulpar drone veri seti ağırlıktadır: 4K karelerin tamamı ve aynı karelerden üretilen 2×2 parçalar. Bunun yanında NOMAD kareleri de kullanıldı. Sınıflar taşıt/insan olarak birleştirildi. Veri depoda paylaşılmıyor. Bileşimin tam listesi `model/README.md`'de.
-- **Eğitim:** COCO ile önceden eğitilmiş YOLO26n aşamalı olarak ince ayarlandı. Önce VisDrone-DET gündüz, sonra VisDrone + Okutama-Action (eski teslim modeli), sonra NOMAD, en son karma5. karma5 aşamasında giriş 1280, AdamW, öğrenme oranı 0,0003, yığın 6, erken durdurma (sabır 20); doğrulamada en iyi tur seçildi. Eğitim tek ekran kartlı bilgisayarda yapıldı. Betikler: `training/egit_yolo26n.py` (YOLO26n), `training/yolox/` (YOLOX yedeği), dönüştürme ve derleme `training/` altında.
-- **TIDL derleme:** edgeai-tidl-tools 11_00_06_00 ve c7x_firmware 11_00_00_00. Eski model 360/360 düğümle C7x'te derlendi (tek alt çizge, bilgisayarda). Yeni modelin grafiği eskisiyle aynı yapıdadır: 360 düğüm, işleç dağılımı aynı, Shape düğümü 0, dinamik Slice 0. Ama henüz **derlenmedi**. Bu yüzden `model/yapitlar/` şu an yoktur; `degerlendir.sh` CPU'ya düşer ve bunu `sonuc.json`'a yazar.
-- **Kart üstü hız ve gecikme:** Kart üstünde ölçülecek (henüz ölçülmedi).
-- **Ön işleme ve son işleme:** Görüntü ön işleme, kutu çözme ve çizim CPU'da yürütülür; model grafiğinin derlenmiş düğümleri C7x'te çalışacak şekilde hazırlanmıştır.
-- **Üçüncü taraf model:** Ultralytics YOLO26n'den ince ayarlandı; ağırlıklar AGPL-3.0 lisanslıdır (ayrıntı: Takım ve lisans). Apache-2.0 lisanslı YOLOX-nano yedeği eğitilmektedir; eğitim betikleri `training/` altındadır.
+- **Biçim:** ONNX opset 17 (`model/model.onnx`). Ayrıntı: `model/README.md`.
+- **Eğitim zinciri:** COCO ile önceden eğitilmiş YOLO26n aşamalı olarak ince ayarlandı: VisDrone-DET gündüz → VisDrone + Okutama-Action (eski teslim modeli) → NOMAD → karma5.
+- **karma5 verisi:** Tulpar TRAIN (4K karelerin tamamı ve aynı karelerden kartın 2×2 geometrisiyle üretilen parçalar) ve NOMAD kareleri. Sınıflar taşıt/insan olarak birleştirildi. Tam liste ve oranlar depoda yok (`model/README.md`). Veri depoda paylaşılmıyor.
+- **Eğitim ayarları:** giriş 1280, AdamW, öğrenme oranı 0,0003, yığın 6, sabit tur sayısı yerine erken durdurma (sabır 20); doğrulamada en iyi tur seçildi. Tek ekran kartlı bilgisayarda eğitildi. Betikler: `training/egit_yolo26n.py` (YOLO26n), `training/yolox/` (YOLOX yedeği); dönüştürme ve derleme `training/` altında.
+- **Çözünürlük:** eğitim 1280. Kartta bakılan kare 3280×1845: tam kare ×0,39, 2×2 parça ×0,70 küçültülerek modele girer.
+- **Metrik seçimi:** mAP@0.5. Küçük nesnelerde birkaç piksellik konum farkı IoU'yu belirgin etkileyebildiği için 0,5 IoU eşiği seçildi. Sınıf bazında AP, her sınıfın etiket sayısı ve 0,25 çalışma eşiğinde kesinlik/duyarlılık da `sonuc.json`'a yazılır.
+- **Sızıntı denetimi:** karma5 eğitiminde NOMAD kareleri var. Jüri test setinin 25 NOMAD dizisinin hiçbiri karma5 eğitim listesinde yok (12 Aralık'ta denetlendi).
+- **Kar hakkında:** karma5'in eğitim verisinde karlı zeminli az sayıda drone karesi var (eğitim satırlarının yaklaşık %0,5'i). Etiketli gerçek kar yağışı ya da sabit kamera kar görüntüsü yok. VisDrone ve Okutama-Action'da kar sahnesi olup olmadığı doğrulanmadı.
 
-## Sonuçlar
+## 2. 2×2 tarama: uzak küçük insan için
 
-Aşağıdaki doğrulama sonuçları **eski model** (gunduz1280_es_oku) içindir ve model seçimi için kullanılmıştır; bağımsız test veya kart ölçümü değildir. Yeni modelin 8 bit sonucu henüz yok.
+Model tam karenin yanında, kareyi %20 örtüşen 2×2 parçaya bölüp her parçayı da ayrı çalıştırır. Parça kenarına değen (kesilmiş) kutular atılır, kalanlar sınıf bazında NMS (IoU 0,5) ile birleştirilir. Kartın 3280×1845 karesinde tam kare ×0,39 küçülürken parça (1822×1025) ×0,70 küçülür; yani parça, tam karenin küçültmede kaybettiği ayrıntıyı geri getirir. Bedeli kare başına 5 çıkarımdır (bilgisayar CPU'sunda karma5 ile 100 karede kare başına ortalama 337 ms).
 
-| Bilgisayarda doğrulama, eski model (30 kare, TIDL benzetimi karşılaştırması) | Float ONNX | TIDL 8 bit benzetimi |
+| Küme (bilgisayar, CPU, float, karma5) | Tam kare | Tam kare + 2×2 |
 |---|---:|---:|
-| mAP@0.5 | 0,663 | 0,610 |
-| Taşıt AP@0.5 | 0,781 | 0,729 |
-| İnsan AP@0.5 | 0,546 | 0,491 |
+| NOMAD kilitli test, 3280 genişlik, 100 görüntü (103 insan) | 0,375 | **0,453** (fark +0,078, %95 GA [+0,014, +0,157]) |
+| Jüri test seti, 1920×1080, 100 kare | 0,368 | **0,462** |
 
-8 bit benzetim bilgisayarda yapılmıştır; kart ölçümü değildir. Değerler model seçimi doğrulama verisinden geldiğinden bağımsız yarışma test sonucu olarak yorumlanmamalıdır. Kart üstünde doğruluk, hız ve gecikme: Kart üstünde ölçülecek (henüz ölçülmedi).
+Jüri test setinin irtifa kırılımı:
 
-Daha önceki 324 karelik model seçimi doğrulamasında, tam kare karşılaştırmalarında insan AP'sinin küçük ve orta boy insanlarda daha düşük olduğu görülmüştür.
-
-### Bağımsız test seti (NOMAD, 100 kare, yalnız insan)
-
-Test seti 25 kişiden oluşur (ayrıntı: `test-seti/README.md`). Ölçüm bilgisayarda, float ONNX ile `src/degerlendir.py --cihaz cpu` komutuyla yapıldı; kart ölçümü değildir. Teslim modeli (karma5) için ölçüm 2026-12-12'de güncel kodla yapıldı.
-
-| İrtifa | Kare | İnsan kutusu | AP@0.5 tam kare | AP@0.5 tam kare + 2×2 parça | Duyarlılık (eşik 0,25) tam kare → parçalı |
+| İrtifa | Kare | İnsan kutusu | AP@0.5 tam kare | AP@0.5 tam kare + 2×2 | Duyarlılık (eşik 0,25) tam kare → 2×2 |
 |---|---:|---:|---:|---:|---:|
 | 30 m | 28 | 28 | 0,668 | 0,664 | 0,607 → 0,643 |
 | 50 m | 48 | 48 | 0,313 | 0,496 | 0,313 → 0,500 |
 | 70 m | 24 | 27 | 0,146 | 0,162 | 0,148 → 0,185 |
 | **Tümü** | **100** | **103** | **0,368** | **0,462** | **0,350 → 0,456** |
 
-Jürinin koşacağı varsayılan (`KIP=2x2 ./degerlendir.sh`), CPU'da float ile **0,462** verir. Kartta TIDL 8 bit ile sonuç farklı olabilir, çünkü yeni model henüz derlenmedi. Eski model aynı kodla tam karede 0,130, 2×2'de 0,247 vermişti.
+Bu setin sınırları: (a) jüri test seti 1920×1080'dir; parçalar (1067×600) modele 1,2 kat **büyütülerek** girer, yeni piksel bilgisi gelmez. Buradaki kazanç hedef düzenin kazancı sayılmaz; hedef düzene yakın olan 3280 genişlikli NOMAD satırıdır. (b) İki küme de drone görüntüsüdür (30–70 m irtifa). Hedef senaryomuz yüksekte duran sabit kameradır; bu setler yalnız genellemeyi gösterir. (c) 70 m'de kişiler model girişinde birkaç piksel kaplar; sonuç hâlâ zayıftır.
 
-**Parçalı çıkarım (varsayılan, `KIP=2x2 ./degerlendir.sh`):** Model tam karenin yanında, kareyi %20 örtüşen 2×2 parçaya bölüp her parçayı da ayrı çalıştırır. Parça kenarına değen (kesilmiş) kutular atılır, kalanlar sınıf bazında NMS ile birleştirilir. Bedeli: model bir kare için 5 kez çalışır (bilgisayar CPU'sunda, karma5 ile 100 karelik ölçümde kare başına ortalama 337 ms; tam karede yaklaşık 5 kat daha az çıkarım). Kartta hız kart gelince ölçülecek. Tek çıkarımlı eski davranış: `KIP=tam`.
+## 3. Z3 boy haritası: sahneden insan boyunu öğrenmek
 
-Çözünürlük notu: bu test seti 1920×1080'dir. Burada her parça 1067×600 olup modele 1,2 kat **büyütülerek** girer; yeni piksel bilgisi gelmez, yalnız nesneler model girişinde daha büyük görünür. Yukarıdaki kazanç bu yüzden hedef düzenin kazancı sayılmaz. Hedef düzende kamera 3280×1845 verir. Tam kare ×0,39 küçültülür, her parça (1822×1025) ise ×0,70 küçültülür. Yani parça, tam karenin küçültmede kaybettiği ayrıntıyı geri getirir.
+Sabit kamerada bir insanın görüntüdeki boyu, ayağının bulunduğu satıra bağlıdır: uzakta (üstte) küçük, yakında (altta) büyük. Z3 bunu çalışırken öğrenir:
 
-**Bu test setinin sınırı:** Set drone görüntüsüdür (NOMAD, 30–70 m irtifa, 1920×1080'e küçültülmüş). Hedef senaryomuz ise yüksekte duran sabit kameradır. Bu yüzden set yalnız genellemeyi gösterir. Ana iddia (sabit kamerada uzak küçük insan) bu setle **doğrulanmaz**. Sabit kamerayla çektiğimiz iç test videolarında yoldan geçen kişiler var ve görüntülenme rızaları yok, bu yüzden o videolar depoya konmadı (aşağıda yalnız sayılar var).
+1. Aynı sahnede daha önce görülen güvenilir insan tespitlerinden (puan ≥ 0,5) "boy = a · y_alt + b" doğrusu kestirilir (boy = max(yükseklik, genişlik), yatan kişi cezalanmasın). En az 8 nokta ve kare yüksekliğinin %10'u kadar satır yayılımı gerekir; iki tur aykırı nokta ayıklanır.
+2. Yeni bir insan tespitinin boyu beklenene uyuyorsa (oran 0,67–1,5) puanı yükseltilir (p → p^0,7); çok uyumsuzsa (oran < 0,4 ya da > 2,5) yarıya indirilir.
+3. Şimdiki karenin tespitleri haritaya ancak karar verildikten sonra eklenir (yalnız geçmiş kareler kullanılır; canlı akışta çalışabilir).
 
-70 m'de sonuç hâlâ zayıftır. Bu irtifada kişiler model girişinde birkaç piksel kaplar, 1920 genişlikli karede de yeni ayrıntı yoktur. karma5 eğitiminde NOMAD kareleri de var. Test setinin 25 NOMAD dizisinin hiçbiri karma5 eğitim listesinde yok (12 Aralık'ta denetlendi).
+Eğitim gerektirmez, ek çıkarım yapmaz, yalnız numpy kullanır (`src/boy_haritasi.py`). Parametreler ölçümden önce kayda geçirildi ve sonra değiştirilmedi.
 
-### Sahne seçici (Z14): denendi, geçerli ölçümde tutmadı
+**Yöntem:** kendi çektiğimiz karlı sabit kamera videoları (elde 4K çekim, yazılımla sabitlendi, 3280×1845'e küçültüldü; kişiler yoldan geçenler, görüntülenme rızaları olmadığı için görüntüler yayımlanmadı) "durak" (kameranın sabit kaldığı aralık) birimine bölündü. Ayar, doğrulama ve test bölmesi videolara bakmadan yapıldı. Adaylar ve kabul ölçütü ön kayda yazıldı; test bir kez koşuldu. Güven aralıkları durak düzeyinde küme bootstrap ile hesaplandı. Model karma5 ara ağırlığı (eğitim 1280), bakılan kare 3280×1845, bilgisayar CPU'su, float. Taban: 2×2.
 
-`--kip z14`, sabit kamerada her parçayı her karede çalıştırmak yerine sahneden öğrenir. Çalışma sırasında görülen güvenilir insan tespitlerinden "ayak satırı → insan boyu" doğrusu kestirilir. Bir parçada beklenen en küçük insan boyu tam kare model girişinde 24 pikselin altındaysa o parça çalışır, değilse atlanır. Sahnenin ilk 10 karesinde ve sonra her 50 karede bir dört parça da çalışır (keşif). Eğitim gerektirmez, yalnız numpy kullanır. Parametreler ölçümden önce kayda geçirildi.
-
-Fikir, kendi çektiğimiz bir karlı sokak videosunun ara sonucundan doğdu. Sonra ölçüm kuralları önceden yazılıp **ayrı bir videoda** sınandı. Koşullar: elde 4K çekim, yazılımla sabitlendi, 3280×1845'e küçültüldü; kişiler yoldan geçenler, görüntüler yayımlanmadı. Model karma5 (ara ağırlık), eğitim 1280, bilgisayar CPU'sunda float.
-
-| Ölçüm | Zor kişi AP@0.5 farkı (2×2'ye göre) | Kare başına çıkarım |
+| Ölçüm (Z3 − 2×2, insan AP@0.5) | Tüm kişi | Zor kişi (duran/oturan/yatan/örtülü) |
 |---|---:|---:|
-| Fikri doğuran video (3 durak) | Z14 +0,035 [0,000, +0,185]; tam kare +0,058 | Z14 2,25; tam kare 1; 2×2 5 |
-| **Geçerli ölçüm, ayrı video (5 durak, 120 kare)** | **Z14 −0,010 [−0,031, +0,012]**; tam kare −0,017 | Z14 3,34; 2×2 5 |
+| Ayar videosu (5 durak) | +0,018 [+0,012, +0,022] | +0,027 [+0,018, +0,040] (5/5 durakta artı) |
+| Doğrulama (1 durak, 24 kare; yalnız nokta tahmini) | +0,025 | +0,007 |
+| **Kilitli TEST (144 kare, 6 durak)** | **0,431 → 0,458 (+0,028, %95 GA [+0,013, +0,059])** | **+0,033 (GA [−0,009, +0,066], anlamlı değil)** |
 
-Sonuç: Z14 geçerli ölçümde 2×2'den iyi değil; "aynı doğruluk, daha az çıkarım" iddiası da önceden yazdığımız eşiği (güven aralığının alt ucu −0,02'nin üstünde) geçmedi. Bu yüzden varsayılan kip 2×2 kaldı; Z14 yalnız deneysel seçenek olarak duruyor. Aynı süreçte 13 eğitimsiz aday daha denendi (iz tutma, bellek, kar temizleme, kontrast artırma vb.); hiçbiri önceden belirlenen kabul eşiğini her veri parçasında tutarlı geçmedi. Hata analizimiz kaçırılan kişilerin çoğunun küçük değil, eğilmiş/çömelmiş, tepeden görünen ya da yarı örtülü olduğunu gösterdi; bu yüzden çalışma model eğitimine yönlendirildi.
+Okuma: tüm kişilerde artış anlamlı. Ön kayıttaki ana kabul ölçütü (zor kişide ≥ +0,03 ve GA alt ucu > 0) ise GA alt ucu negatif olduğu için **geçilmedi**. Test küçüktür: 263 kişi, 23 zor kişi. Artış, ayar videosuyla aynı manzaradaki 3 duraktan geldi; yeni manzaradaki kişili tek durakta fark 0, kalan iki durakta fark hesaplanamadı. Bu testte tam kare (0,448) 2×2'den (0,431) yüksekti; kişiler büyüktü (tam kare model girişinde 16 pikselin altında kişi yok). Bu yüzden Z3 varsayılan değil, sabit kamera için seçenek (`--kip 2x2+z3`).
 
-Kar hakkında: karma5'in eğitim verisinde karlı zeminli az sayıda drone karesi var (eğitim satırlarının yaklaşık %0,5'i). Etiketli gerçek kar yağışı ya da sabit kamera kar görüntüsü yok. Başlangıç zincirindeki VisDrone ve Okutama-Action'da kar sahnesi olup olmadığı doğrulanmadı. NOMAD'da kış kareleri bulunduğu belirtiliyor; karma5'e girenlerden hangilerinin karlı olduğuna bakılmadı.
+## 4. Hızlandırıcı planı ve kartta ölçülecekler
+
+Kart henüz elimizde değil. Kartta ölçülecek her şey bu tabloda toplandı; README'nin başka yerindeki sayılar bilgisayar ölçümüdür.
+
+| Konu | Plan | Bilgisayarda bilinen | Kartta ölçülecek |
+|---|---|---|---|
+| TIDL 8 bit derleme | karma5'i edgeai-tidl-tools 11_00_06_00 ile 8 bit derlemek (`training/derle_tidl.py`, `docs/kart_gunu.md` Adım 5) | Eski model 360/360 düğümle C7x'te derlendi; 8 bit benzetimde mAP 0,663 → 0,610 (eski model, 30 karelik model seçimi doğrulaması). karma5 grafiği aynı yapıda (360 düğüm, Shape 0, dinamik Slice 0) ama **henüz derlenmedi**; `model/yapitlar/` yok, betikler CPU'ya düşer ve `sonuc.json`'a `hizlandirici_kullanildi: 0` yazar | 8 bit doğruluk kaybı, model süresi |
+| İlk/son katman 16 bit | 8 bit kayıp büyükse ilk evrişim ve baş katmanlarını 16 bit derlemek | Derleme seçeneği hazır; seçenek adları TI belgesinden, katman adlarının doğru eşleştiği doğrulanmadı | doğruluk ve süre farkı |
+| İki C7x çekirdeği | 5 pencereyi iki oturuma bölmek (`canli_3280.py --oturum 2`, `core_number` 1 ve 2) | AM67A veri sayfasında C7x+MMA "Dual Core"; iki oturumun aynı yapıtı paylaşması doğrulanmadı | kare başına süre |
+| MSC ile donanımda küçültme | Tam kare + 4 parçanın küçültmesini A53 yerine VPAC MSC'de yapmak (tek geçişte 5 çıkış; ölçekler 4× sınırı içinde) | MSC benzeri iki-doğrusal küçültme INTER_AREA'ya göre insan AP50 −0,021; Gauss ön süzgeçle −0,008 (250 kendi karemiz, etiket model ön etiketi, GA yok: ön fikir) | gerçek MSC çıktısıyla aynı karelerde doğruluk; ön işleme süresi |
+| Kamera ve canlı akış | IMX219 3280×2464 kipi, 16:9 kırpım, `canli_3280.py` | Kartta denenmedi | kare hızı, gecikme (p50/p95), görüntü kalitesi |
+| Jüri koşusu | `olcum/calistir.py --takim gozcu` | CPU'da 0,462 | kart üstünde doğruluk, FPS, gecikme |
+
+Ön işleme, kutu çözme ve çizim CPU'da (A53) yürür; model grafiğinin derlenmiş düğümleri C7x'te çalışacak şekilde hazırlandı.
+
+## 5. Denedik, tutmadı
+
+Her aday tek değişkenli olarak, parametreleri ölçümden önce kayda geçirilerek ve aynı durak düzeyi istatistikle ölçüldü (ön kayıt + kilitli test). Ölçülenler (insan AP@0.5, 2×2'ye göre fark):
+
+- **Z14 sahne seçici** (`--kip z14`): Z3'ün haritasıyla, beklenen insan boyu tam karede yeterince büyük olan parçaları atlar. Fikri doğuran videoda zor kişi +0,035 [0,000, +0,185] (kanıt sayılmadı). Ayrı videodaki geçerli ölçümde (5 durak, 120 kare) zor kişi −0,010 [−0,031, +0,012], kare başına ortalama 3,34 çıkarım (2×2: 5). "Aynı doğruluk, daha az çıkarım" için önceden yazılan eşik (GA alt ucu > −0,02) geçilmedi; deneysel seçenek olarak duruyor.
+- **Kar temizleme** (ilk ayar videosu, 3 durak, tüm kişi): geçici parlak kar tanesini bastırıp yeniden çıkarım −0,110, kar izini tamamlama −0,058, kar maskesiyle yanlış alarm bastırma 0,000.
+- **Kontrast artırma** (Z9, CLAHE; zor kişi): bir videoda +0,054, diğerinde −0,104; kilitli testte −0,014.
+- **İz tutma ve bellek** (kaybolan kişiyi son yerinde tutma, zayıf tespiti izle güçlendirme): kilitli testte tüm kişi −0,016 ve −0,019.
+
+Hata analizimiz kaçırılan kişilerin çoğunun küçük olduğu için değil, eğilmiş/çömelmiş, tepeden görünen ya da yarı örtülü olduğu için kaçtığını gösterdi; bu yüzden çalışma model eğitimine yönlendirildi.
 
 ## Demo videosu
 
@@ -105,7 +142,7 @@ Demo videosu kart geldikten sonra kesintisiz tek çekimle (30–90 sn) kaydedile
 
 ## Bu yarışmadaki katkı
 
-Çalışma, TEKNOFEST Havacılıkta Yapay Zeka hazırlığı için bilgisayarda geliştirilen modelden türetildi. Bu yarışma kapsamında ONNX aktarımı, kutu çözmenin model dışına alınması, PyTorch-ONNX eşdeğerlik kontrolü, TIDL derlemesi ve 8 bit nicemleme, kartta çalıştırmaya yönelik çıkarım kodu (3280×2464 kamera modu kurulumu ve 16:9 kırpım dahil) ve ölçüm betiği hazırlandı. Parçalı çıkarım (2×2) ile Z14 sahne seçici de bu kapsamda eklendi. Benzer ölçek ve bölge seçimi fikirleri yayında var (ör. AdaScale, ClusDet). Literatürle ayrıntılı karşılaştırma tamamlanmadı. Canlı kamera uygulaması ve yarışma test setinin kartta çalıştırılması yarışma düzeneğinde doğrulanacaktır.
+Çalışma, TEKNOFEST Havacılıkta Yapay Zeka hazırlığı için bilgisayarda geliştirilen modelden türetildi. Bu yarışma kapsamında karma5 ince ayarı, ONNX aktarımı, kutu çözmenin model dışına alınması, PyTorch-ONNX eşdeğerlik kontrolü, TIDL derleme ve 8 bit nicemleme hazırlığı, kartta çalıştırmaya yönelik çıkarım kodu (3280×2464 kamera modu kurulumu ve 16:9 kırpım dahil), ölçüm betiği, 2×2 tarama, Z3 boy haritası ve Z14 sahne seçici hazırlandı. Benzer ölçek ve bölge seçimi fikirleri yayında var (ör. AdaScale, ClusDet); literatürle ayrıntılı karşılaştırma tamamlanmadı.
 
 ## Kullanılan yapay zekâ araçları
 
@@ -125,4 +162,3 @@ Claude, ChatGPT ve DeepSeek; kod yazımı, deney planlama, hata ayıklama, belge
   - Eğitim: Tulpar (Roboflow'da paylaşılan TEKNOFEST tarzı drone veri seti). Lisans: takım beyanı, kullanım izni var. Lisans metni ve kaynak adresi birincil kaynaktan doğrulanmadı. Veri yalnız eğitimde kullanılmış, depoda paylaşılmamıştır.
   - Eğitim: NOMAD (CC BY 4.0). Test setindeki 25 NOMAD dizisi karma5 eğitiminde yok (denetlendi).
 - **Diğer yazılımlar:** ONNX Runtime (MIT), OpenCV (Apache-2.0), NumPy (BSD-3-Clause), TI edgeai-tidl-tools (TI lisans koşulları).
-

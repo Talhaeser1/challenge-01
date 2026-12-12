@@ -28,9 +28,10 @@ except ImportError:  # kartta opencv yoksa requirements.txt ile kurulur
     cv2 = None
 
 from sahne_secici import SahneSecici  # noqa: E402  (aynı klasör)
+from boy_haritasi import BoyHaritasi  # noqa: E402  (aynı klasör)
 
 DOLGU = 114
-KIPLER = ("tam", "2x2", "z14")
+KIPLER = ("tam", "2x2", "z14", "2x2+z3")
 
 
 def harf_kutusu(bgr: np.ndarray, yuk: int, gen: int):
@@ -116,7 +117,8 @@ class Tespitci:
     def __init__(self, model_yolu: str, yapit_dizini: str | None = None, cihaz: str = "oto", parca: int | None = None,
                  ortusme: float = 0.2, kip: str | None = None):
         """kip: "tam" (1 çıkarım), "2x2" (tam kare + 2x2 örtüşen parça = 5 çıkarım; VARSAYILAN) ya da
-        "z14" (tam kare + sahne seçicinin gerekli gördüğü parçalar; sabit kamera ve ardışık kareler için).
+        "z14" (tam kare + sahne seçicinin gerekli gördüğü parçalar; sabit kamera ve ardışık kareler için) ya da
+        "2x2+z3" (2x2 + Z3 boy haritasıyla insan puanı düzeltme; ek çıkarım yok; sabit kamera ve ardışık kareler için).
         parca: eski arayüz; kip verilmezse 0/1 -> "tam", n >= 2 -> tam kare + n x n parça."""
         import onnxruntime as ort
 
@@ -128,6 +130,7 @@ class Tespitci:
         self.parca = 0 if kip == "tam" else (int(parca) if kip == "2x2" and parca is not None and int(parca) >= 2 else 2)
         self.ortusme = float(ortusme)
         self.secici = SahneSecici() if kip == "z14" else None
+        self.boy_haritasi = BoyHaritasi() if kip == "2x2+z3" else None
 
         mevcut = ort.get_available_providers()
         secenek = ort.SessionOptions()
@@ -222,9 +225,27 @@ class Tespitci:
                                             "cikarim": len(parcalar)}
 
     def sahne_sifirla(self):
-        """Z14 kipinde boy haritasını siler (kamera oynadıysa ya da sahne değiştiyse çağrılır)."""
+        """Z14 / 2x2+z3 kipinde boy haritasını siler (kamera oynadıysa ya da sahne değiştiyse çağrılır)."""
         if self.secici is not None:
             self.secici.W = None
+        if self.boy_haritasi is not None:
+            self.boy_haritasi.W = None
+
+    def _z3_tespit(self, bgr, esik, en_cok, on_sinir):
+        """2x2 + Z3 boy haritası (src/boy_haritasi.py). Ham tespit, Z3'ün yükseltebileceği puanları da kapsayan
+        eşikle (esik ** (1/0,7)) alınır; düzeltmeden sonra esik uygulanır. esik <= 0,001 ise süzme yapılmaz."""
+        h, w = bgr.shape[:2]
+        ic_esik = esik if esik <= 0.001 else esik ** (1 / 0.7)
+        kutular, puanlar, siniflar, sure = self._parcali_tespit(bgr, ic_esik, en_cok, on_sinir)
+        t0 = time.perf_counter()
+        puanlar = self.boy_haritasi.kare(kutular, puanlar, siniflar, w, h)
+        if esik > ic_esik:
+            m = puanlar >= esik
+            kutular, puanlar, siniflar = kutular[m], puanlar[m], siniflar[m]
+        t = (time.perf_counter() - t0) * 1e3
+        sure["son_isleme_ms"] += t
+        sure["toplam_ms"] += t
+        return kutular, puanlar, siniflar, sure
 
     def _z14_tespit(self, bgr, esik, en_cok, on_sinir, iou_esigi=0.5, kenar=2.0):
         """Tam kare her zaman; 2x2 parçalarından yalnız sahne seçicinin seçtikleri (src/sahne_secici.py)."""
@@ -247,6 +268,8 @@ class Tespitci:
         """Bir kare için tespit. Döndürür: (kutular Nx4 özgün piksel, puanlar, siniflar, süreler sözlüğü)."""
         if self.kip == "z14":
             return self._z14_tespit(bgr, esik, en_cok, max(on_sinir, 3000))
+        if self.kip == "2x2+z3":
+            return self._z3_tespit(bgr, esik, en_cok, max(on_sinir, 3000))
         if self.parca >= 2:
             return self._parcali_tespit(bgr, esik, en_cok, max(on_sinir, 3000))
         t0 = time.perf_counter()
@@ -282,11 +305,12 @@ def main() -> int:
     import argparse
 
     a = argparse.ArgumentParser(description="Görüntülerde insan/taşıt tespiti (deneme)")
-    a.add_argument("goruntuler", nargs="+", help="görüntü dosyaları (z14 için aynı sabit kameranın ardışık kareleri)")
+    a.add_argument("goruntuler", nargs="+", help="görüntü dosyaları (z14 ve 2x2+z3 için aynı sabit kameranın ardışık kareleri)")
     a.add_argument("--model", default=str(Path(__file__).resolve().parent.parent / "model" / "model.onnx"))
     a.add_argument("--yapitlar", default=str(Path(__file__).resolve().parent.parent / "model" / "yapitlar"))
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
-    a.add_argument("--kip", choices=KIPLER, default="2x2", help="tam: 1 çıkarım; 2x2: 5 çıkarım (varsayılan); z14: sahne seçici")
+    a.add_argument("--kip", choices=KIPLER, default="2x2", help="tam: 1 çıkarım; 2x2: 5 çıkarım (varsayılan); z14: sahne seçici; "
+                   "2x2+z3: 2x2 + boy haritası (ardışık kareler)")
     a.add_argument("--esik", type=float, default=0.25)
     s = a.parse_args()
     yapit = s.yapitlar if s.yapitlar and Path(s.yapitlar).is_dir() else None
