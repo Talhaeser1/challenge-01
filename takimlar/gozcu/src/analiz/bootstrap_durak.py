@@ -19,6 +19,8 @@ değerle karşılaştırılır.
 
 Kullanım:  python src/analiz/bootstrap_durak.py            (takım klasöründe)
            python src/analiz/bootstrap_durak.py --z3-acik   (Z3 açık veri tekrarı, docs/on_kayit_z3_acik.md)
+           python src/analiz/bootstrap_durak.py --z3-acik --klasor docs/sonuclar/z3_acik_onnx
+                    (teslim kod yolu doğrulaması: model/model.onnx + harita sınırı 2000; beklenen +0,0275 [+0,0112, +0,0429])
 Beklenen (README): tüm kişi 0,431 -> 0,458, fark +0,028, GA [+0,013, +0,059]; zor kişi +0,033, GA [-0,009, +0,066];
 permütasyon p (tek yönlü) Z3 tüm kişi 0,125, zor kişi 0,25; Holm sonrası 0,25 ve 0,5.
 
@@ -27,7 +29,9 @@ puanı, eşleşip eşleşmediği) ve z3_acik_dizi.csv (dizi başına hedef kişi
 Aynı AP fonksiyonu; birim durak yerine dizi (5 dizi), 2000 tekrar, default_rng(0) (iki model için tek üreteç). Ön kayıtlı koşu bootstrap
 örneğinde dizileri kopyalayıp birleştirdi; burada aynı çekiliş dizi ağırlığı olarak uygulanır.
 Beklenen (ön kayıtlı koşu): teslim ağırlığı fark +0,0276, GA [+0,0112, +0,0430]; ara ağırlık +0,0291,
-GA [+0,0127, +0,0426].
+GA [+0,0127, +0,0426]. Ek olarak (ön kayıtta yoktu) dizi başına farklar üzerinde kesin işaret permütasyonu: 5 dizi,
+2^5 = 32 işaret, tek yönlü p; 5/5 artıda en küçük olası değer 1/32 = 0,03125. 5 kümeli yüzdelik bootstrap GA'sının
+kapsamı düşük olabileceği için bu p birlikte raporlanır.
 """
 from __future__ import annotations
 
@@ -124,12 +128,14 @@ def holm(p: dict) -> dict:
 
 # Z3 açık veri tekrarı: ön kayıtlı koşunun çıktısı (sonuc_z3_acik.json; 4 ondalık)
 Z3_ACIK_BEKLENEN = {"karma5_K1_best_kopya": (0.0276, [0.0112, 0.043]),
-                    "karma5_K1_ara_best_11ara": (0.0291, [0.0127, 0.0426])}
+                    "karma5_K1_ara_best_11ara": (0.0291, [0.0127, 0.0426]),
+                    # teslim kod yolu doğrulaması (13 Aralık): model/model.onnx, ORT CPU, harita sınırı 2000
+                    "teslim_onnx": (0.0275, [0.0112, 0.0429])}
 
 
-def z3_acik(n_boot=2000) -> int:
-    dizi = list(csv.DictReader(open(KLASOR / "z3_acik_dizi.csv", encoding="utf-8", newline="")))
-    with gzip.open(KLASOR / "z3_acik_tespitler.csv.gz", "rt", encoding="utf-8", newline="") as fh:
+def z3_acik(n_boot=2000, klasor=KLASOR) -> int:
+    dizi = list(csv.DictReader(open(klasor / "z3_acik_dizi.csv", encoding="utf-8", newline="")))
+    with gzip.open(klasor / "z3_acik_tespitler.csv.gz", "rt", encoding="utf-8", newline="") as fh:
         tesp = list(csv.DictReader(fh))
     hepsi_tutuyor = True
     rng = np.random.default_rng(0)  # ön kayıtlı koşudaki gibi tek üreteç; modeller CSV sırasıyla çeker
@@ -161,6 +167,9 @@ def z3_acik(n_boot=2000) -> int:
         print(f"{model} ({int(ng.sum())} kişi, {nd} dizi): 2x2 {a0:.4f} -> 2x2+z3 {a1:.4f}, fark {a1 - a0:+.4f}, "
               f"%95 GA [{ga[0]:+.4f}, {ga[1]:+.4f}]; {sum(v > 0 for v in df)}/{nd} dizide artı")
         print("  dizi başına fark: " + ", ".join(f"{a} {v:+.4f}" for a, v in zip(ad, df)))
+        pp, npp = permutasyon_p(df)
+        print(f"  kesin işaret permütasyonu (ek; ön kayıtta yoktu): 2^{npp} = {2 ** npp} işaret, tek yönlü p = {pp:.4f}"
+              f" (çözünürlük 1/{2 ** npp})")
         bek = Z3_ACIK_BEKLENEN.get(model)
         tutuyor = bek is not None and (round(a1 - a0, 4), ga) == bek
         hepsi_tutuyor &= tutuyor
@@ -170,6 +179,8 @@ def z3_acik(n_boot=2000) -> int:
 
 def main() -> int:
     if "--z3-acik" in sys.argv[1:]:
+        if "--klasor" in sys.argv[1:]:  # ör. docs/sonuclar/z3_acik_onnx (teslim kod yolu doğrulaması)
+            return z3_acik(klasor=Path(sys.argv[sys.argv.index("--klasor") + 1]))
         return z3_acik()
     satir, durak = oku()
     print(f"{len(durak)} durak, {sum(int(d['kare']) for d in durak)} kare")

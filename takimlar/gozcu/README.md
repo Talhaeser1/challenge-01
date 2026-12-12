@@ -165,20 +165,48 @@ Okuma: tüm kişilerde durak bootstrap GA'sı sıfırın üstünde; durak düzey
 
 **Açık veri tekrarı; çözünürlük kart senaryosundan küçük.** Kendi çekimlerimiz yayımlanamadığı için Z3, aynı kilitli parametrelerle (yeni parametre ya da ayar yok) yayımlanmış beş sabit kamera dizisinde yeniden ölçüldü. Ön kayıt koşudan önce yazıldı (`docs/on_kayit_z3_acik.md`); veri, lisans ve atıf: `docs/veri_kaynagi_acik.md` (CC BY-NC-SA 3.0; görüntü/video depoda yok). Model: teslim ağırlığı (karma5 son en iyi, `karma5_K1_best_kopya.pt`), eğitim 1280 px; bilgisayar CPU'su, fp32. Taban: 2×2. Ölçüt: tüm kişi AP@0.5.
 
-| Dizi | Bakılan kare | Kare (adım) | Etiketli kişi | 2×2 | 2×2 + Z3 | Fark |
-|---|---|---:|---:|---:|---:|---:|
-| MOT17-02 | 960×540 | 100 (6) | 3092 | 0,307 | 0,332 | +0,025 |
-| MOT17-04 | 960×540 | 175 (6) | 7920 | 0,558 | 0,596 | +0,038 |
-| MOT17-09 | 960×540 | 88 (6) | 891 | 0,493 | 0,551 | +0,058 |
-| MOT20-01 | 960×540 | 86 (5) | 3982 | 0,521 | 0,558 | +0,037 |
-| PETS09-S2L1 | 768×576 | 795 (1) | 4650 | 0,930 | 0,933 | +0,003 |
-| **Havuzlanmış (5 dizi)** | | 1244 | 20535 | **0,605** | **0,632** | **+0,028, %95 GA [+0,011, +0,043]** |
+**Bu tekrar neyi sınar, neyi sınamaz:** (a) Yalnız **tüm kişi** ölçütünü sınar. Kendi testimizde ön kayıtlı **ana** ölçüt **zor kişi**ydi (duran/oturan/yatan/örtülü) ve **geçilmedi** (yukarıda); MOT etiketlerinde bu tanım yok, zor kişi ölçütü açık veride **sınanmadı**. (b) Açık veride kare modele **küçültülerek değil büyütülerek** girer (aşağıda Sınırlar (1)); kartın senaryosu (3280'den küçültülen uzak, küçük insan) bu tekrarda yoktur. (c) Bu yüzden sonuç, Z3'ün yönünün başka sabit kamera sahnelerinde de tuttuğunu gösterir; kart senaryosunda kazanç kanıtı değildir.
 
-GA dizi düzeyinde bootstrap ile (2000 tekrar). 5/5 dizide artı; ön kayıttaki ölçüte göre (fark > 0 ve GA alt ucu > 0) sonuç **"tekrarlandı"**. Ara ağırlıkla (`karma5_K1_ara_best_11ara.pt`, kendi çekim testinde kullanılan) da benzer: +0,029, GA [+0,013, +0,043], 5/5 dizide artı. Teslim ağırlığıyla Z3 ilk kez bu tekrarda ölçüldü.
+| Dizi | Bakılan kare | Kare (adım) | Etiketli kişi | 2×2 | 2×2 + Z3 | Fark (ön kayıtlı koşu: PyTorch, sınırsız harita) | Fark (teslim kod yolu: ONNX, sınır 2000) | Sınırın devrede olduğu kare |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| MOT17-02 | 960×540 | 100 (6) | 3092 | 0,307 | 0,332 | +0,025 | +0,025 | 0 |
+| MOT17-04 | 960×540 | 175 (6) | 7920 | 0,558 | 0,596 | +0,038 | +0,038 (Z3 0,5962 ↔ 0,5964) | 82 |
+| MOT17-09 | 960×540 | 88 (6) | 891 | 0,493 | 0,551 | +0,058 | +0,058 | 0 |
+| MOT20-01 | 960×540 | 86 (5) | 3982 | 0,521 | 0,558 | +0,037 | +0,037 | 0 |
+| PETS09-S2L1 | 768×576 | 795 (1) | 4650 | 0,930 | 0,933 | +0,003 | +0,003 | 480 |
+| **Havuzlanmış (5 dizi)** | | 1244 | 20535 | **0,605** | **0,632** | **+0,028, %95 GA [+0,011, +0,043]** | **+0,0275, %95 GA [+0,0112, +0,0429]** (ön kayıtlı: +0,0276, [+0,0112, +0,0430]) | |
 
-**Sınırlar:** (1) Kartın senaryosu 3280×1845'tir; burada bakılan kare 960×540 / 768×576'dır (MOT17/MOT20 resmî videoları özgün 1920×1080'in yarısı ve sıkıştırılmış). Model girişinde kare küçültülmez, büyütülür (2×2 hücresi MOT'ta yaklaşık ×2,4). Bu yüzden sonuç kart senaryosunda kazanç kanıtı değil, Z3'ün yönünün başka sahnelerde de tuttuğunun göstergesidir. (2) Sahneler yaya sahneleridir, arama-kurtarma alanı değildir. (3) Yalnız 5 dizi var; GA dizi düzeyinde olduğu için geniştir. PETS09-S2L1'de taban zaten yüksektir (0,930) ve fark küçüktür. (4) Sızıntı: karma5 eğitim listesinde (48.834 satır) MOT, PETS ya da VIRAT karesi yok (0 eşleşme); bu denetim koşudan sonra yapıldı. Üst zincirdeki COCO'nun bu dizileri içermediği doğrulanmadı. (5) Ön kayıtlı koşuda harita noktası için üst sınır yoktu; MOT17-04 ve PETS09-S2L1'de nokta sayısı canlı kipteki 2000 sınırını aşar, sınırlı sürümle bu tekrar ölçülmedi.
+GA dizi düzeyinde bootstrap ile (2000 tekrar). 5/5 dizide artı; ön kayıttaki ölçüte göre (fark > 0 ve GA alt ucu > 0) sonuç **"tekrarlandı"**. Ek olarak (ön kayıtta yoktu): dizi başına farklar üzerinde kesin işaret permütasyonu, 5 dizi, 2⁵ = 32 işaret, tek yönlü **p = 1/32 = 0,031** (5 diziyle ulaşılabilecek en küçük değer; ara ağırlıkta da 0,031). Yalnız 5 kümeyle yüzdelik bootstrap GA'sının kapsamı düşük olabileceği için bu p birlikte verildi; `src/analiz/bootstrap_durak.py --z3-acik` yazar. Ara ağırlıkla (`karma5_K1_ara_best_11ara.pt`, kendi çekim testinde kullanılan) da benzer: +0,029, GA [+0,013, +0,043], 5/5 dizide artı. Teslim ağırlığıyla Z3 ilk kez bu tekrarda ölçüldü.
 
-**Yeniden hesaplama:** `docs/sonuclar/z3_acik_dizi.csv` (yukarıdaki tablo, iki model) ve `docs/sonuclar/z3_acik_tespitler.csv.gz` (her tespitin dizisi, kipi, puanı, eşleşip eşleşmediği; görüntü ya da kutu yok). `python src/analiz/bootstrap_durak.py --z3-acik` bu dosyalardan havuzlanmış AP'leri, farkı ve GA'yı yeniden hesaplar: teslim ağırlığı +0,0276, GA [+0,0112, +0,0430]; ara ağırlık +0,0291, GA [+0,0127, +0,0426] — ön kayıtlı koşuyla birebir aynı. Videoyla baştan koşu: `python src/analiz/z3_acik.py --model model/model.onnx --video <klasör> --etiket <klasör>` (Z3 için `src/boy_haritasi.py`, 2×2 için `src/tespit.py` kullanır; ayrıntı `docs/veri_kaynagi_acik.md`). Tablodaki sayılar PyTorch ağırlığıyla yapılan ön kayıtlı koşudandır; ONNX ile baştan koşu yapılmadı, küçük sayısal farklar verebilir.
+**Teslim kod yolu doğrulaması (13 Aralık; yeni seçim değil):** Ön kayıtlı koşu PyTorch ağırlığıyla ve harita nokta sınırı olmadan yapılmıştı. Aynı beş dizi, teslim edilen yolla baştan koşuldu: `model/model.onnx` (onnxruntime CPU, fp32), `src/tespit.py` 2×2 yolu, `src/boy_haritasi.py` varsayılan 2000 nokta sınırı açık. Sonuç tablonun son iki sütunundadır. 2×2 tabanı beş dizinin hepsinde PyTorch koşusuyla 4 ondalıkta aynı çıktı. Sınır yalnız MOT17-04 (175 karenin 82'sinde) ve PETS09-S2L1'de (795 karenin 480'inde) devreye girdi; etkisi MOT17-04'te Z3 AP'sinde −0,0002, PETS'te 4 ondalıkta 0, havuzlanmış farkta −0,0001 oldu. Aynı ONNX tespitleriyle sınırsız haritada sonuç ön kayıtlı koşuyla 4 ondalıkta birebir aynı (+0,0276, [+0,0112, +0,0430]); yani ONNX'e geçiş farkı 4 ondalıkta görünmüyor, küçük fark sınırdan geliyor. Kesin işaret permütasyonu p yine 1/32 (5/5 dizide artı). Ön kayıttaki ölçüte göre teslim yolunda da "tekrarlandı".
+
+**Sınırlar:** (1) Kartın senaryosu 3280×1845'tir; burada bakılan kare 960×540 / 768×576'dır (MOT17/MOT20 resmî videoları asıl 1920×1080 çözünürlüğün yarısı ve sıkıştırılmış). Model girişinde kare küçültülmez, büyütülür (MOT'ta tam kare ×1,33, 2×2 hücresi ×2,4; PETS'te ×1,28 ve ×2,3. Ön kayıtta PETS için yazılan ×1,67 / ×3,0 yalnız genişliğe göre hesaplanmıştı; 1280×736 girişte 4:3 karede yükseklik sınırlar). Bu yüzden sonuç kart senaryosunda kazanç kanıtı değil, Z3'ün yönünün başka sahnelerde de tuttuğunun göstergesidir. (2) Sahneler yaya sahneleridir, arama-kurtarma alanı değildir. (3) Yalnız 5 dizi var; GA dizi düzeyinde olduğu için geniştir. PETS09-S2L1'de taban zaten yüksektir (0,930) ve fark küçüktür. (4) Sızıntı: karma5 eğitim listesinde (48.834 satır) MOT, PETS ya da VIRAT karesi yok (0 eşleşme); bu denetim koşudan sonra yapıldı. Üst zincirdeki COCO'nun bu dizileri içermediği doğrulanmadı. (5) Ön kayıtlı koşuda harita noktası için üst sınır yoktu; MOT17-04 ve PETS09-S2L1'de nokta sayısı canlı kipteki 2000 sınırını aşar. Sınırlı sürümle (teslim kod yolu) sonradan ölçüldü: yukarıdaki son iki sütun.
+
+**Yeniden hesaplama:** `docs/sonuclar/z3_acik_dizi.csv` (yukarıdaki tablo, iki model) ve `docs/sonuclar/z3_acik_tespitler.csv.gz` (her tespitin dizisi, kipi, puanı, eşleşip eşleşmediği; görüntü ya da kutu yok). `python src/analiz/bootstrap_durak.py --z3-acik` bu dosyalardan havuzlanmış AP'leri, farkı ve GA'yı yeniden hesaplar: teslim ağırlığı +0,0276, GA [+0,0112, +0,0430]; ara ağırlık +0,0291, GA [+0,0127, +0,0426] — ön kayıtlı koşuyla birebir aynı. Videoyla baştan koşu: `python src/analiz/z3_acik.py --model model/model.onnx --video <klasör> --etiket <klasör>` (Z3 için `src/boy_haritasi.py`, 2×2 için `src/tespit.py` kullanır; ayrıntı `docs/veri_kaynagi_acik.md`). `2×2`, `2×2 + Z3` ve ilk fark sütunu PyTorch ağırlığıyla yapılan ön kayıtlı koşudandır. Teslim kod yolu koşusu: `python src/analiz/z3_acik.py --model model/model.onnx --ad teslim_onnx --en-cok-nokta 2000 --video <klasör> --etiket <klasör> --cikti docs/sonuclar/z3_acik_onnx`; çıktıları `docs/sonuclar/z3_acik_onnx/` altında, `python src/analiz/bootstrap_durak.py --z3-acik --klasor docs/sonuclar/z3_acik_onnx` bunlardan farkı, GA'yı ve permütasyon p'sini birebir yeniden hesaplar.
+
+### Z3 hangi koşulda ne verdi (koşul tablosu)
+
+Yalnız eldeki ölçümler. Fark: Z3 − 2×2, insan AP@0.5. Ölçek: kare model girişine (1280×736) girerken tam kare / 2×2 hücre
+çarpanı (< 1 küçültme, > 1 büyütme). Kişi boyu: etiketli kişi kutusunun yüksekliği, bakılan karenin pikseliyle p10/p50/p90.
+Yoğunluk: ölçülen kare başına etiketli kişi.
+
+| Küme | Birim | Bakılan kare; ölçek tam / hücre | Kişi boyu | Yoğunluk (kişi/kare) | Model | Fark tüm kişi | Fark zor kişi |
+|---|---|---|---|---:|---|---:|---:|
+| Kendi çekim, manzara A (ayar videosuyla aynı) | 3 durak, 72 kare, 261 kişi | 3280×1845; ×0,39 / ×0,70 | tam kare girişinde 16 px altında kişi yok (dağılım burada verilmedi) | 3,6 | karma5 ara | +0,037, +0,050, +0,013 (durak başına) | +0,078, +0,061, tanımsız |
+| Kendi çekim, manzara B (yeni) | 3 durak, 72 kare, 2 kişi | 3280×1845; ×0,39 / ×0,70 | aynı | 0,03 | karma5 ara | 0 (tek kişili durak), 2 durakta tanımsız | 0 |
+| Kendi çekim, havuz (kilitli test) | 6 durak, 144 kare, 263 kişi | | | 1,8 | karma5 ara | +0,028 [+0,013, +0,059] | +0,033 [−0,009, +0,066], ana ölçüt geçilmedi |
+| MOT17-02 | 100 kare | 960×540; ×1,33 / ×2,4 | 28 / 51 / 175 | 30,9 | teslim | +0,025 | sınanmadı |
+| MOT17-04 | 175 kare | 960×540; ×1,33 / ×2,4 | 70 / 86 / 122 | 45,3 | teslim | +0,038 | sınanmadı |
+| MOT17-09 | 88 kare | 960×540; ×1,33 / ×2,4 | 94 / 142 / 310 | 10,1 | teslim | +0,058 | sınanmadı |
+| MOT20-01 | 86 kare | 960×540; ×1,33 / ×2,4 | 56 / 88 / 114 | 46,3 | teslim | +0,037 | sınanmadı |
+| PETS09-S2L1 | 795 kare | 768×576; ×1,28 / ×2,3 | 65 / 80 / 106 | 5,8 | teslim | +0,003 (taban 0,930) | sınanmadı |
+| Jüri test seti (NOMAD) | 100 bağımsız kare | 1920×1080 | — | — | — | ölçülmez: Z3 aynı kameranın ardışık karelerini ister | — |
+
+Okuma: Z3 artısı, bakılan karenin model girişinde büyütüldüğü ve kişilerin kalabalık olduğu açık veri dizilerinde
+(10–46 kişi/kare) görüldü. Kart koşuluna (küçültme) tek yakın kanıt kendi çekimimizdir; orada artı yalnız ayar videosuyla
+aynı manzaradan geldi, yeni manzarada kişi sayısı ölçmeye yetmedi (2 kişi). Kişileri model girişinde 16 pikselin altında
+olan bir küme hiçbir satırda yoktur; Z3'ün "uzak, çok küçük insan" koşulundaki etkisi ölçülmedi. Açık veride kişi
+boyları `src/analiz/z3_acik.py`'nin kullandığı etiket ve kare adımlarıyla hesaplandı.
 
 ### Hızlandırıcı planı ve kartta ölçülecekler
 

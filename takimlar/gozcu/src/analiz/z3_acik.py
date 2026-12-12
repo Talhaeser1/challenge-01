@@ -10,8 +10,9 @@ Adımlar:
      Tespitci ile alınır. --onbellek verilirse tespitler <onbellek>/<ad>/<dizi>/<kare>.npz olarak saklanır/okunur.
   3) Z3 = src/boy_haritasi.py BoyHaritasi: yalnız geçmiş karelerin puanı >= 0,5 insanlarıyla kurulan harita; şimdiki
      karenin tespitleri haritaya puan düzeltildikten SONRA eklenir (nedensel). Ön kayıtlı koşuda nokta üst sınırı
-     yoktu; bu yüzden burada en_cok_nokta sınırsız tutulur (MOT17-04 ve PETS09-S2L1'de harita
-     noktası 2000'i aşar; canlı akıştaki 2000 sınırıyla sonuç ölçülmedi).
+     yoktu; bu yüzden varsayılan en_cok_nokta sınırsızdır (MOT17-04 ve PETS09-S2L1'de harita noktası 2000'i aşar).
+     Teslim kod yolu (canlı akıştaki 2000 sınırı) için --en-cok-nokta 2000 verilir; çıktıya sınırın devrede olduğu
+     kare sayısı (sinir_devrede_kare) da yazılır.
   4) Ölçüt: kişi düzeyi AP50 (101 nokta, IoU 0,5, puana göre açgözlü eşleşme). Hedef: MOT17/MOT20'de sınıf 1 ve
      conf = 1; MOT15 (PETS09-S2L1) tüm kutular. Yok sayılan etiketler (sınıf 2, 7, 8, 12 ve conf = 0 olan sınıf 1):
      bunlara eşleşen tespit hesaptan atılır. Etiket kutuları video çözünürlüğüne ölçeklenir.
@@ -34,7 +35,8 @@ Kullanım (takım klasöründe):
 yeniden hesaplar).
 
 Not: docs/sonuclar altındaki sayılar ön kayıtlı koşudan gelir; o koşu PyTorch ağırlıklarıyla (.pt, fp32, CPU) aynı
-2x2 kurallarıyla yapıldı. ONNX modeliyle yeniden koşu küçük sayısal farklar verebilir (ölçülmedi).
+2x2 kurallarıyla yapıldı. Teslim kod yolu doğrulaması (model/model.onnx, ORT CPU, --en-cok-nokta 2000) 13 Aralık'ta
+koşuldu; çıktıları docs/sonuclar/z3_acik_onnx/ altındadır (README → Z3 açık veri tekrarı).
 """
 from __future__ import annotations
 
@@ -162,19 +164,24 @@ def dizi_tespit(ded, onb, dizi, video, d):
     return L, float(L[0][1]["W"]) / float(bi["imWidth"]), adim
 
 
-def degerlendir(ded, onb_kok, video, etiket, ad):
+def degerlendir(ded, onb_kok, video, etiket, ad, en_cok_nokta=10 ** 9, diziler=None):
     kayit = {}
     for dizi, (klasor, mot15) in DIZILER.items():
+        if diziler and dizi not in diziler:
+            continue
         d = etiket_klasoru(etiket, klasor)
         L, olc, adim = dizi_tespit(ded, onb_kok / ad / dizi if onb_kok else None, dizi, video, d)
         G = etiketler(d, olc, mot15)
-        bh = BoyHaritasi(en_cok_nokta=10 ** 9)  # ön kayıtlı koşuda üst sınır yoktu
-        W, H = int(L[0][1]["W"]), int(L[0][1]["H"]); bh.sifirla(W, H); kar = []
+        # ön kayıtlı koşuda üst sınır yoktu (10**9); teslim kod yolu doğrulamasında --en-cok-nokta 2000
+        bh = BoyHaritasi(en_cok_nokta=en_cok_nokta)
+        W, H = int(L[0][1]["W"]), int(L[0][1]["H"]); bh.sifirla(W, H); kar = []; sinirli = 0
         for f, r in L:
             ins = r["s"] == INSAN
             K, P = r["k"][ins].astype(np.float32), r["p"][ins].astype(np.float32); S = np.full(len(P), INSAN)
             P3 = bh.uygula(K, P, S)
+            n0 = len(bh.boy) + int(((S == INSAN) & (P >= bh.p_guc)).sum())
             bh.ekle(K, P, S)
+            sinirli += n0 > len(bh.boy)  # bu karede sınır yüzünden eski nokta atıldı
             g = G.get(f, [])
             GB = np.array([x[0] for x in g], np.float32).reshape(-1, 4); hd = np.array([x[1] for x in g], bool)
             o = {}
@@ -183,7 +190,7 @@ def degerlendir(ded, onb_kok, video, etiket, ad):
                 tut = ((gi < 0) | hd[np.maximum(gi, 0)]) if len(GB) else np.ones(len(gi), bool)
                 o[kol] = (ps[tut], gi[tut] >= 0)
             kar.append((int(hd.sum()), o))
-        kayit[dizi] = dict(kare=kar, adim=adim, W=W, H=H)
+        kayit[dizi] = dict(kare=kar, adim=adim, W=W, H=H, sinirli=int(sinirli), nokta=len(bh.boy))
     return kayit
 
 
@@ -206,7 +213,8 @@ def rapor(kayit, rng, n_boot=2000):
     for d in dz:
         k = kayit[d]; b, z = havuz_ap(kayit, [d], "B_2x2"), havuz_ap(kayit, [d], "Z3"); arti += z > b
         rr["dizi"][d] = dict(B_2x2=round(b, 4), Z3=round(z, 4), fark=round(z - b, 4), kare=len(k["kare"]),
-                             gt=sum(x[0] for x in k["kare"]), adim=k["adim"], bakilan=f"{k['W']}x{k['H']}")
+                             gt=sum(x[0] for x in k["kare"]), adim=k["adim"], bakilan=f"{k['W']}x{k['H']}",
+                             sinirli_kare=k["sinirli"])
     rr["dizi_arti"] = f"{arti}/{len(dz)}"
     return rr
 
@@ -219,6 +227,10 @@ def main() -> int:
     a.add_argument("--etiket", required=True, type=Path)
     a.add_argument("--onbellek", type=Path, default=None)
     a.add_argument("--cikti", type=Path, default=TAKIM / "docs" / "sonuclar")
+    a.add_argument("--en-cok-nokta", type=int, default=10 ** 9,
+                   help="Z3 haritasının nokta üst sınırı. Varsayılan sınırsız (ön kayıtlı koşu); teslim kod yolu "
+                        "(src/boy_haritasi.py varsayılanı, canlı akış) için 2000")
+    a.add_argument("--dizi", action="append", default=[], help="yalnız bu diziler (tekrarlanabilir; varsayılan beşi)")
     g = a.parse_args()
     adlar = g.ad or [Path(m).stem for m in g.model]
     if not adlar:
@@ -227,7 +239,7 @@ def main() -> int:
     tum, satir, tesp = {}, [], []
     rng = np.random.default_rng(0)  # ön kayıtlı koşudaki gibi tek üreteç, modeller sırayla çeker
     for ad, model in zip(adlar, modeller):
-        kayit = degerlendir(Dedektor(model), g.onbellek, g.video, g.etiket, ad)
+        kayit = degerlendir(Dedektor(model), g.onbellek, g.video, g.etiket, ad, g.en_cok_nokta, g.dizi)
         rr = rapor(kayit, rng); tum[ad] = rr
         print(ad, json.dumps({k: v for k, v in rr.items() if k != "dizi"}, ensure_ascii=False))
         for d, v in rr["dizi"].items():
@@ -235,6 +247,8 @@ def main() -> int:
             satir.append(dict(model=ad, dizi=d, kare=v["kare"], kare_adimi=v["adim"], gt_kisi=v["gt"],
                               bakilan_px=v["bakilan"], egitim_px=EGITIM_PX, B_2x2_AP50=v["B_2x2"], Z3_AP50=v["Z3"],
                               fark=v["fark"]))
+            if g.en_cok_nokta < 10 ** 9:
+                satir[-1].update(en_cok_nokta=g.en_cok_nokta, sinir_devrede_kare=v["sinirli_kare"])
             for kol, kip in KIPLER:
                 for _, o in kayit[d]["kare"]:
                     for p, e in zip(*o[kol]):
