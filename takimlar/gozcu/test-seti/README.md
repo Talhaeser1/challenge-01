@@ -26,7 +26,7 @@ kutuları YOLO biçimine çevrildi; NOMAD'ın tek sınıfı (kişi) bizim `insan
 - İrtifa: 30 m (28 kare), 50 m (48 kare), 70 m (24 kare).
 - Kişiler yürürken, otururken, yatarken ve kısmen gizlenmiş hâlde; görünürlük %10–%100.
 - Bu 25 kişinin hiçbir karesi eğitimde ve model seçiminde **kullanılmaz** (bölme: kişi bazında). Teslim modeli karma5'in eğitiminde de NOMAD kareleri var; 12 Aralık'ta karma5 eğitim listesi tarandı: bu 25 dizinin (actor001_a30 … actor097_a30) hiçbiri listede yok, eğitimdeki NOMAD dizileri başka oyunculara ait.
-- Yüzler bu uzaklıkta seçilemez; kişiler veri setinin gönüllü aktörleridir.
+- Kişiler veri setinin gönüllü aktörleridir.
 
 ## Sınırlama
 
@@ -37,5 +37,6 @@ Taşıt AP'si bu depoda ölçülmüş olarak verilmez; `degerlendir.sh` etiketi 
 **Senaryo dışı.** Bu set drone görüntüsüdür (30–70 m irtifa) ve 1920×1080'e küçültülmüştür. Hedef senaryomuz ise
 yüksekte duran sabit kamera ve 3280×1845 karedir. Set yalnız genellemeyi gösterir. Ana iddia (sabit kamerada uzak küçük
 insan, 2×2 ve Z14) bu setle **doğrulanmaz**. 1920×1080'de 2×2 parçalar 1,2 kat büyütülür, yani yeni piksel bilgisi
-gelmez. Sabit kamerayla çektiğimiz iç test videoları yayımlanmadı ve depoya konmadı; kişiler tanınamayacak uzaklıktadır,
-yalnız sayısal sonuçlar paylaşıldı (README, Z3 bölümü).
+gelmez. Z3 ölçümünde kullandığımız kendi sabit kamera çekimlerimizdeki yoldan geçenlerden rıza alınmadı; bu yüzden
+videolar ve kareler yayımlanmadı, depoda yok ve üçüncü kişilerle paylaşılmadı. Depoda yalnız toplu sayısal sonuçlar var.
+Ayrıntı: `docs/kisisel_veri.md`.
