@@ -257,7 +257,8 @@ def main() -> int:
     a.add_argument("--sonuc", required=True, type=Path)
     a.add_argument("--kip", choices=("tam", "2x2", "z14"), default=None,
                    help="tam: 1 çıkarım; 2x2: tam kare + 2x2 örtüşen parça, 5 çıkarım (varsayılan); "
-                        "z14: sahne seçici (sabit kameranın ardışık kareleri için; bağımsız test karelerinde anlamlı değil)")
+                        "z14: sahne seçici (sabit kameranın ardışık kareleri için; bağımsız test karelerinde anlamlı değil; denendi, "
+                        "tutmadı; önerilmez). 2x2+z3 burada yok: ardışık kare ister (src/tespit.py, src/canli_3280.py)")
     a.add_argument("--parca", type=int, default=None,
                    help="eski seçenek (--kip verilmezse): 0 tam kare; n>=2 tam kare + n x n parça")
     a.add_argument("--sure-esigi", type=float, default=1440.0,

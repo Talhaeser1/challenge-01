@@ -106,7 +106,8 @@ python3 src/canli_3280.py --kaynak sahte --kip tam --kare 30
 python3 src/canli_3280.py --kaynak sahte --kip 2x2 --kare 30
 # 7c) kamerayla, tarayıcı yayını açık (aynı ağdaki bilgisayarda http://<kart-adresi>:8080/)
 python3 src/canli_3280.py --kaynak imx219-ham --kip 2x2 --port 8080
-# 7d) sahne seçici (kamera sabit kalmalı; oynarsa betik yeniden başlatılır)
+# 7d) sahne seçici (kamera sabit kalmalı; oynarsa betik yeniden başlatılır). Denendi, doğruluk ölçümünde tutmadı;
+#     önerilmez (README → Denedik, tutmadı). Yalnız süre karşılaştırması için.
 python3 src/canli_3280.py --kaynak imx219-ham --kip z14 --port 8080
 ```
 `--kaynak imx219-*` akıştan önce sensörü 3280x2464'e kurar ve geri okur; kuramazsa açık hata verir ve durur
@@ -118,7 +119,7 @@ python3 src/canli_3280.py --kaynak imx219-ham --kip z14 --port 8080
 | `CPU` yazıyorsa | `--artifacts` yolu, `source`, root yetkisi ya da yapıtın bu ONNX'e ait olup olmadığı denetlenir. Gizlenmez. |
 | Kare gelmiyorsa | Önce T3 belgesindeki örnek `gst-launch-1.0 ... v4l2src device=/dev/video-imx219-cam0 ...` boru hattı elle denenir; betiğin yazdırdığı "boru komutu" elle çalıştırılır. Seçenekler: `--kaynak "boru:<komut>" --genislik 3280 --yukseklik 2464 --bicim rggb8`, `--kaynak imx219-isp` (tiovxisp; T3 imajında varlığı **DOĞRULANMADI**), OpenCV GStreamer'lıysa `--kaynak "gst:... ! appsink"`. |
 | Renk bozuksa | `imx219-ham` ISP kullanmaz (kaba beyaz dengesi + gama). Renk çok bozuksa `imx219-isp` denenir; etkisi ölçülmedi. |
-| Çok yavaşsa | `--kip tam` ile tek çıkarım süresine bakılır; `--kip z14` çıkarım sayısını azaltır; özet satırındaki `on_isleme_ms` A53'teki küçültme maliyetini gösterir. |
+| Çok yavaşsa | `--kip tam` ile tek çıkarım süresine bakılır; `--kip z14` çıkarım sayısını azaltır (doğrulukta tutmadı, önerilmez); özet satırındaki `on_isleme_ms` A53'teki küçültme maliyetini gösterir. |
 
 ## Adım 8 — p95 gecikme ölçümü
 

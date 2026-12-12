@@ -20,7 +20,10 @@
 # süresinden toplam süre tahmin edilir; eşiği aşacaksa tam kare kipine geçilip baştan ölçülür
 # (ek_metrikler.kip_no, istenen_kip_no, kip_gecisi, tahmini_sure_sn).
 # KIP=tam|2x2|z14 (varsayılan 2x2): 2x2 = tam kare + 2x2 örtüşen parça (5 çıkarım, uzak küçük insanlar için);
-# tam = yalnız tam kare (1 çıkarım); z14 = sahne seçici (sabit kameranın ardışık kareleri için; bu test setinde anlamlı değil).
+# tam = yalnız tam kare (1 çıkarım); z14 = sahne seçici (sabit kameranın ardışık kareleri için; bu test setinde anlamlı değil;
+# denendi, tutmadı; önerilmez). 2x2+z3 bu betikte seçilemez: boy haritası aynı sabit kameranın ardışık karelerini ister,
+# test seti bağımsız karelerdir; yalnız src/tespit.py ve src/canli_3280.py'de vardır.
+# sonuc.json ek_metrikler.kip_no: 0 tam, 1 2x2, 2 z14 (3 = 2x2+z3 kodda tanımlı, bu betikte yazılmaz).
 # Eski değişken PARCA=0|2 de çalışır (KIP verilmemişse 0 -> tam, 2 -> 2x2).
 set -euo pipefail
 

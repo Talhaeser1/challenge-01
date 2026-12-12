@@ -160,9 +160,40 @@ def yapit_uyumu(model, artifacts):
     return None
 
 
+def duman_testi(oturum):
+    """src/tespit.py duman_testi'nin kopyası (bu betik tek dosya çalışır). TIDL oturumunda sabit girişle ilk çıkarım.
+    None: sağlam; metin: neden (istisna, çıktı sayısı/şekil uyuşmazlığı, NaN/sonsuz, tümü sıfır)."""
+    try:
+        giris = oturum.get_inputs()[0]
+        yuk, gen = int(giris.shape[2]), int(giris.shape[3])
+        x = np.full((1, 3, yuk, gen), 114 / 255.0, np.float32)
+        x += np.random.default_rng(0).random(x.shape, dtype=np.float32) * 0.1
+        if giris.type == "tensor(uint8)":
+            x = np.round(x * 255).astype(np.uint8)
+        tanim = oturum.get_outputs()
+        cikti = oturum.run([c.name for c in tanim], {giris.name: x})
+    except Exception as hata:  # noqa: BLE001
+        return f"ilk çıkarım hata verdi: {type(hata).__name__}: {hata}"
+    if len(cikti) != len(tanim):
+        return f"ilk çıkarımda çıktı sayısı {len(cikti)}, model {len(tanim)} bekliyor"
+    hepsi_sifir = True
+    for c, t in zip(cikti, tanim):
+        c = np.asarray(c)
+        bek = list(t.shape)
+        if c.ndim != len(bek) or any(isinstance(b, int) and b != s for b, s in zip(bek, c.shape)):
+            return f"ilk çıkarımda {t.name} şekli {tuple(c.shape)}, model {tuple(bek)} bekliyor"
+        if not np.isfinite(c).all():
+            return f"ilk çıkarımda {t.name} içinde NaN ya da sonsuz değer var"
+        hepsi_sifir &= not np.any(c)
+    if hepsi_sifir:
+        return "ilk çıkarımda tüm çıktılar sıfır"
+    return None
+
+
 class Tespit:
     """ONNX Runtime oturumu. TIDLExecutionProvider + derlenmiş ve modelle uyumlu yapıt varsa hızlandırıcı, yoksa CPU.
-    cihaz "oto"da TIDL oturumu açılamazsa nedeni stderr'e yazılır ve CPU'ya düşülür; "tidl"de hata verir."""
+    cihaz "oto"da TIDL oturumu açılamazsa ya da ilk çıkarım (duman testi) bozuk çıkarsa nedeni stderr'e yazılır ve
+    CPU'ya düşülür; "tidl"de hata verir."""
 
     def __init__(self, model, artifacts=None, cihaz="oto", oturum=1, ortusme=0.2):
         import onnxruntime as ort
@@ -196,6 +227,9 @@ class Tespit:
                                                  provider_options=[tidl_sec, {}])
                         if "TIDLExecutionProvider" not in o.get_providers():
                             raise RuntimeError(f"oturum açıldı ama TIDLExecutionProvider etkin değil ({o.get_providers()})")
+                        dt = duman_testi(o)  # ilk çıkarım: istisna / NaN / şekil / tümü sıfır -> CPU
+                        if dt is not None:
+                            raise RuntimeError(f"TIDL duman testi geçmedi (oturum {i + 1}): {dt}")
                         self.oturumlar.append(o)
                 except Exception as hata:  # noqa: BLE001  (kütüphane/yapıt hatası CPU'ya düşüşle karşılanır)
                     neden = f"TIDL oturumu açılamadı: {type(hata).__name__}: {hata}"
@@ -832,7 +866,8 @@ def arguman_ayristirici():
     a.add_argument("--kaynak", default="imx219-ham", help="sahte | resim | video | N | gst:... | boru:... | imx219-ham | imx219-isp")
     a.add_argument("--kip", "--mod", dest="mod", choices=("tam", "2x2", "z14", "2x2+z3"), default="2x2",
                    help="tam: 1 çıkarım; 2x2: tam kare + 4 hücre = 5 çıkarım (varsayılan); "
-                        "z14: tam kare + sahne seçicinin gerekli gördüğü hücreler (sabit kamera; kamera oynarsa yeniden başlat); "
+                        "z14: tam kare + sahne seçicinin gerekli gördüğü hücreler (sabit kamera; kamera oynarsa yeniden başlat; "
+                        "denendi, tutmadı; önerilmez); "
                         "2x2+z3: 2x2 + boy haritası, 5 çıkarım (sabit kamera; kamera oynarsa yeniden başlat)")
     a.add_argument("--kaydet", default=None, help="çizilmiş görüntüyü mp4 olarak yaz (var olanın üzerine yazmaz)")
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")

@@ -6,7 +6,9 @@ ortalaması), büyütme BILINEAR, NMS numpy; çıktı farkı README'de (Model �
 
 TIDL: cihaz "oto" iken TIDL oturumu açılamazsa (onnxruntime'da TIDLExecutionProvider yok, yapıt klasörü yok,
 yapıt klasöründeki model_ozeti.json model dosyasının SHA256'sıyla tutmuyor ya da oturum hata veriyor) stderr'e nedeni
-yazılır ve CPU oturumu açılır. cihaz "tidl" iken aynı durumlar hata verir.
+yazılır ve CPU oturumu açılır. Oturum açılınca sabit bir girişle ilk çıkarım (duman testi) yapılır; istisna, şekil
+uyuşmazlığı, NaN/sonsuz ya da tümü sıfır çıktı olursa da aynı şekilde CPU'ya düşülür. cihaz "tidl" iken aynı durumlar
+hata verir.
 
 Model, başın yalnız evrişim çıktılarını verir (altı tensör): her ölçek (adım 8, 16, 32) için
   kutu  (1, 4, Y, G): ızgara hücresinin merkezinden sol, üst, sağ, alt kenara uzaklık (ızgara birimi)
@@ -102,6 +104,38 @@ def yapit_uyumu(model_yolu, yapit_dizini) -> str | None:
     if sha not in kabul:
         return (f"model-yapıt uyuşmazlığı: {Path(model_yolu).name} SHA256 {sha[:16]}..., yapıtlar "
                 f"{ozet.get('onnx_ad', '?')} için derlenmiş ({', '.join(sorted(k[:16] for k in kabul)) or 'özet yok'}...)")
+    return None
+
+
+def duman_testi(oturum) -> str | None:
+    """TIDL oturumu açıldıktan hemen sonra ilk çıkarım: sabit bir girişle (gri dolgu + tohum 0 gürültü) bir kez çalıştırır.
+    None: çıktı sağlam; metin: neden kullanılamaz. Denetlenen: istisna, çıktı sayısı, modelde sabit yazılı boyutlarla
+    şekil uyuşmazlığı, NaN/sonsuz değer, tüm çıktıların sıfır olması. CPU çıktısıyla sayısal fark denetlenmez (8 bit
+    kayıp için eşik kartta ölçülmedi). TIDL'nin süreci çökertmesi (ör. bölütleme hatası) Python'da yakalanamaz."""
+    try:
+        giris = oturum.get_inputs()[0]
+        yuk, gen = int(giris.shape[2]), int(giris.shape[3])
+        x = np.full((1, 3, yuk, gen), DOLGU / 255.0, np.float32)
+        x += np.random.default_rng(0).random(x.shape, dtype=np.float32) * 0.1
+        if giris.type == "tensor(uint8)":  # 8 bit girişli derleme
+            x = np.round(x * 255).astype(np.uint8)
+        tanim = oturum.get_outputs()
+        cikti = oturum.run([c.name for c in tanim], {giris.name: x})
+    except Exception as hata:  # noqa: BLE001  (TIDL çalışma hatası CPU'ya düşüşle karşılanır)
+        return f"ilk çıkarım hata verdi: {type(hata).__name__}: {hata}"
+    if len(cikti) != len(tanim):
+        return f"ilk çıkarımda çıktı sayısı {len(cikti)}, model {len(tanim)} bekliyor"
+    hepsi_sifir = True
+    for c, t in zip(cikti, tanim):
+        c = np.asarray(c)
+        bek = list(t.shape)
+        if c.ndim != len(bek) or any(isinstance(b, int) and b != s for b, s in zip(bek, c.shape)):
+            return f"ilk çıkarımda {t.name} şekli {tuple(c.shape)}, model {tuple(bek)} bekliyor"
+        if not np.isfinite(c).all():
+            return f"ilk çıkarımda {t.name} içinde NaN ya da sonsuz değer var"
+        hepsi_sifir &= not np.any(c)
+    if hepsi_sifir:
+        return "ilk çıkarımda tüm çıktılar sıfır"
     return None
 
 
@@ -230,7 +264,11 @@ class Tespitci:
                         providers=["TIDLExecutionProvider", "CPUExecutionProvider"],
                         provider_options=[tidl_secenek, {}])
                     if "TIDLExecutionProvider" in oturum.get_providers():
-                        self.oturum = oturum
+                        neden = duman_testi(oturum)  # ilk çıkarım: istisna / NaN / şekil / tümü sıfır -> CPU
+                        if neden is None:
+                            self.oturum = oturum
+                        else:
+                            neden = f"TIDL duman testi geçmedi: {neden}"
                     else:
                         neden = f"oturum açıldı ama TIDLExecutionProvider etkin değil ({oturum.get_providers()})"
                 except Exception as hata:  # noqa: BLE001  (kütüphane/yapıt hatası CPU'ya düşüşle karşılanır)
@@ -424,7 +462,7 @@ def main() -> int:
     a.add_argument("--model", default=str(Path(__file__).resolve().parent.parent / "model" / "model.onnx"))
     a.add_argument("--yapitlar", default=str(Path(__file__).resolve().parent.parent / "model" / "yapitlar"))
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
-    a.add_argument("--kip", choices=KIPLER, default="2x2", help="tam: 1 çıkarım; 2x2: 5 çıkarım (varsayılan); z14: sahne seçici; "
+    a.add_argument("--kip", choices=KIPLER, default="2x2", help="tam: 1 çıkarım; 2x2: 5 çıkarım (varsayılan); z14: sahne seçici (denendi, tutmadı; önerilmez); "
                    "2x2+z3: 2x2 + boy haritası (ardışık kareler)")
     a.add_argument("--esik", type=float, default=0.25)
     s = a.parse_args()

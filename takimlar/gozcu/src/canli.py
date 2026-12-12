@@ -118,7 +118,8 @@ def main() -> int:
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
     a.add_argument("--esik", type=float, default=0.25)
     a.add_argument("--kip", choices=("tam", "2x2", "z14"), default=None,
-                   help="tam: 1 çıkarım; 2x2: tam kare + 2x2 parça, 5 çıkarım (varsayılan); z14: sahne seçici")
+                   help="tam: 1 çıkarım; 2x2: tam kare + 2x2 parça, 5 çıkarım (varsayılan); "
+                        "z14: sahne seçici (denendi, tutmadı; önerilmez)")
     a.add_argument("--parca", type=int, default=None, help="eski seçenek (--kip verilmezse): 0 tam kare; 2 tam kare + 2x2 parça")
     a.add_argument("--genislik", type=int, default=1280)
     a.add_argument("--yukseklik", type=int, default=720)
