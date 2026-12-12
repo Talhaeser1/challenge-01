@@ -138,7 +138,7 @@ Okuma: tüm kişilerde artış anlamlı. Ön kayıttaki ana kabul ölçütü (zo
 
 **Yeniden hesaplama:** kilitli testin durak bazında görüntüsüz verisi `docs/sonuclar/` altındadır (`z3_test_duraklar.csv`: durak başına kare/kişi sayısı; `z3_test_tespitler.csv`: her tespitin puanı ve eşleşip eşleşmediği; video adları yerine durak 1–6). `python src/analiz/bootstrap_durak.py` bu dosyalardan yukarıdaki AP'leri, farkları ve %95 GA'ları (tüm kişi [+0,013, +0,059], zor kişi [−0,009, +0,066]) birebir yeniden üretir ve durak başına farkı yazar.
 
-**Kişisel veri:** Z3 testinde kullanılan kendi çekimlerimiz yayımlanmadı ve depoda yok; kişiler tanınamayacak uzaklıktadır; yalnız sayısal sonuçlar paylaşıldı. Demo videosu yalnız rızası alınmış yetişkin takım üyeleriyle çekilecek (`docs/demo_senaryosu.md`).
+**Kişisel veri:** Z3 testinde kullanılan kendi çekimlerimiz yayımlanmadı ve depoda yok; yalnız sayısal sonuçlar paylaşıldı. Demo videosu yalnız rızası alınmış yetişkin takım üyeleriyle çekilecek (`docs/demo_senaryosu.md`).
 
 **Canlı akışta bellek sınırı:** boy haritası en çok son 2000 noktayı tutar (`src/boy_haritasi.py`), böylece saatlerce süren akışta bellek ve süre büyümez. Ölçüm videolarında bir durakta biriken en çok nokta 797 olduğu için bu sınır ölçülen sonucu değiştirmez; ayar (1007 kare) ve test (624 akış karesi) bölümlerinde sınırlı sürüm ölçüm koduyla birebir aynı puanları verdi.
 
