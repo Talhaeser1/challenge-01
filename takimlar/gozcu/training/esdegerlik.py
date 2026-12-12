@@ -51,7 +51,7 @@ def girisler(goruntuler, yuk: int, gen: int):
 
 
 def sppf_5x5(model):
-    """hazirla()'nın iki 3x3 havuzunu özgün tek 5x5 havuza geri çevirir (yalnız karşılaştırma için)."""
+    """hazirla()'nın iki 3x3 havuzunu asıl tek 5x5 havuza geri çevirir (yalnız karşılaştırma için)."""
     for modul in model.modules():
         if type(modul).__name__ == "SPPF":
             modul.m = torch.nn.MaxPool2d(5, 1, 2)

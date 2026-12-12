@@ -126,7 +126,7 @@ Sabit kamerada bir insanın görüntüdeki boyu, ayağının bulunduğu satıra 
 
 Eğitim gerektirmez, ek çıkarım yapmaz, yalnız numpy kullanır (`src/boy_haritasi.py`). Parametreler ölçümden önce kayda geçirildi ve sonra değiştirilmedi.
 
-**Yöntem:** kendi çektiğimiz karlı sabit kamera videoları (elde 4K çekim, yazılımla sabitlendi, 3280×1845'e küçültüldü) "durak" (kameranın sabit kaldığı aralık) birimine bölündü. Ayar, doğrulama ve test bölmesi videolara bakmadan yapıldı. Adaylar ve kabul ölçütü ön kayda yazıldı; test bir kez koşuldu. Güven aralıkları durak düzeyinde küme bootstrap ile hesaplandı. Model karma5 ara ağırlığı (eğitim 1280), bakılan kare 3280×1845, bilgisayar CPU'su, float. Taban: 2×2.
+**Yöntem:** kendi çektiğimiz karlı sabit kamera videoları (elde 4K çekim, yazılımla sabitlendi, 3280×1845'e küçültüldü) "durak" (kameranın sabit kaldığı aralık) birimine bölündü. Ayar, doğrulama ve test bölmesi videolara bakmadan yapıldı. Adaylar ve kabul ölçütü ön kayda yazıldı (`docs/on_kayit_z3.md`, SHA256 özetleriyle); test bir kez koşuldu. Güven aralıkları durak düzeyinde küme bootstrap ile hesaplandı. Model karma5 ara ağırlığı (eğitim 1280), bakılan kare 3280×1845, bilgisayar CPU'su, float. Taban: 2×2.
 
 | Ölçüm (Z3 − 2×2, insan AP@0.5) | Tüm kişi | Zor kişi (duran/oturan/yatan/örtülü) |
 |---|---:|---:|
@@ -135,6 +135,8 @@ Eğitim gerektirmez, ek çıkarım yapmaz, yalnız numpy kullanır (`src/boy_har
 | **Kilitli TEST (144 kare, 6 durak)** | **0,431 → 0,458 (+0,028, %95 GA [+0,013, +0,059])** | **+0,033 (GA [−0,009, +0,066], anlamlı değil)** |
 
 Okuma: tüm kişilerde artış anlamlı. Ön kayıttaki ana kabul ölçütü (zor kişide ≥ +0,03 ve GA alt ucu > 0) ise GA alt ucu negatif olduğu için **geçilmedi**. Test küçüktür: 263 kişi, 23 zor kişi. Artış, ayar videosuyla aynı manzaradaki 3 duraktan geldi; yeni manzaradaki kişili tek durakta fark 0, kalan iki durakta fark hesaplanamadı. Bu testte tam kare (0,448) 2×2'den (0,431) yüksekti; kişiler büyüktü (tam kare model girişinde 16 pikselin altında kişi yok). Bu yüzden Z3 varsayılan değil, sabit kamera için seçenek (`--kip 2x2+z3`).
+
+**Yeniden hesaplama:** kilitli testin durak bazında görüntüsüz verisi `docs/sonuclar/` altındadır (`z3_test_duraklar.csv`: durak başına kare/kişi sayısı; `z3_test_tespitler.csv`: her tespitin puanı ve eşleşip eşleşmediği; video adları yerine durak 1–6). `python src/analiz/bootstrap_durak.py` bu dosyalardan yukarıdaki AP'leri, farkları ve %95 GA'ları (tüm kişi [+0,013, +0,059], zor kişi [−0,009, +0,066]) birebir yeniden üretir ve durak başına farkı yazar.
 
 **Kişisel veri:** Z3 testinde kullanılan kendi çekimlerimiz yayımlanmadı ve depoda yok; kişiler tanınamayacak uzaklıktadır; yalnız sayısal sonuçlar paylaşıldı. Demo videosu yalnız rızası alınmış yetişkin takım üyeleriyle çekilecek (`docs/demo_senaryosu.md`).
 
@@ -166,13 +168,19 @@ Her aday tek değişkenli olarak, parametreleri ölçümden önce kayda geçiril
 
 Hata analizimiz kaçırılan kişilerin çoğunun küçük olduğu için değil, eğilmiş/çömelmiş, tepeden görünen ya da yarı örtülü olduğu için kaçtığını gösterdi; bu yüzden çalışma model eğitimine yönlendirildi.
 
+### İlgili çalışmalar ve fark
+
+- **Parçalı çıkarım (2×2):** SAHI (Akyon, Altinuc, Temizel, "Slicing Aided Hyper Inference and Fine-tuning for Small Object Detection", ICIP 2022, arXiv:2202.06934) örtüşen dilimler + tam kare tarayıp sonuçları birleştirir. Bizim 2×2 taramamız bunun sabit 2×2 dilimli, ince ayarsız sade hâlidir; yeni bir yöntem iddia etmiyoruz. Katkımız kartın 3280×1845 karesine göre geometri seçimi ve ölçümüdür.
+- **Sahne geometrisiyle nesne ölçeği:** Hoiem, Efros, Hebert, "Putting Objects in Perspective" (CVPR 2006) sahne geometrisi ile nesne konumu/ölçeği hipotezlerini birlikte çıkarır. Z3'ün "satıra göre beklenen insan boyu" fikri bu öncülün içindedir. Z3'ün farkı uygulama biçimindedir: kamera kalibrasyonu ve eğitim gerektirmez, çalışırken yalnız geçmiş karelerdeki güvenilir tespitlerden tek bir doğru kestirir (nedensel), ek çıkarım yapmaz ve yalnız puanları düzeltir.
+- **Ölçek / bölge seçimi:** ClusDet (Yang vd., arXiv:1904.08008) küme bölgeleri önerip her bölgenin ölçeğini ayrı bir ağla kestirir; AdaScale (Chin, Ding, Marculescu, SysML 2019, arXiv:1902.02910) videoda bir sonraki karenin girdi ölçeğini öğrenilmiş bir regresörle seçer. İkisi de eğitilmiş ek ağ gerektirir; Z3 ve Z14 eğitimsizdir. Z14'ün (sahneye göre parça seçimi) bu çalışmalara benzer amacı geçerli ölçümümüzde tutmadı.
+
 ## Demo videosu
 
 Demo videosu kart geldikten sonra kesintisiz tek çekimle (30–90 sn) kaydedilecek ve bağlantısı buraya eklenecek. Çekim akışı `docs/demo_senaryosu.md` dosyasındadır.
 
 ## Bu yarışmadaki katkı
 
-Çalışma, TEKNOFEST Havacılıkta Yapay Zeka hazırlığı için bilgisayarda geliştirilen modelden türetildi. Bu yarışma kapsamında karma5 ince ayarı, ONNX aktarımı, kutu çözmenin model dışına alınması, PyTorch-ONNX eşdeğerlik kontrolü (`training/esdegerlik.py`), TIDL derleme ve 8 bit nicemleme hazırlığı, kartta çalıştırmaya yönelik çıkarım kodu (3280×2464 kamera modu kurulumu ve 16:9 kırpım dahil), ölçüm betiği, 2×2 tarama, Z3 boy haritası ve Z14 sahne seçici hazırlandı. Benzer ölçek ve bölge seçimi fikirleri yayında var (ör. AdaScale, ClusDet); literatürle ayrıntılı karşılaştırma tamamlanmadı.
+Çalışma, TEKNOFEST Havacılıkta Yapay Zeka hazırlığı için bilgisayarda geliştirilen modelden türetildi. Bu yarışma kapsamında karma5 ince ayarı, ONNX aktarımı, kutu çözmenin model dışına alınması, PyTorch-ONNX eşdeğerlik kontrolü (`training/esdegerlik.py`), TIDL derleme ve 8 bit nicemleme hazırlığı, kartta çalıştırmaya yönelik çıkarım kodu (3280×2464 kamera modu kurulumu ve 16:9 kırpım dahil), ölçüm betiği, 2×2 tarama, Z3 boy haritası ve Z14 sahne seçici hazırlandı. Benzer fikirlerin yayındaki karşılıkları ve farkımız: Sonuçlar → İlgili çalışmalar ve fark.
 
 ## Kullanılan yapay zekâ araçları
 
