@@ -9,12 +9,22 @@ Test seti biçimi (yarışmanın "nesne tespiti" biçimi):
 eğrisinden hesaplanır. Görüntü başına en çok 300 tespit alınır (İHA karelerinde nesne sayısı
 100'ü aşabildiği için COCO'nun 100 sınırı yerine 300).
 
+sonuc.json ek_metrikler notları:
+  - Test setinde etiketi olmayan sınıfın AP'si tanımsızdır; ap50_<sınıf> alanı YAZILMAZ (etiket_sayisi_<sınıf> = 0
+    yazılır). olcum/calistir.py ek_metrikler'de yalnız sonlu sayı kabul ettiği için null/NaN yazılmaz.
+  - model_ms_ort yalnız model çağrılarının kare başına toplamıdır; 2x2'de 5 çağrının toplamı. Kare başına toplam
+    süre toplam_ms_ort, kare başına çıkarım sayısı cikarim_sayisi_ort alanındadır.
+  - Kip sayı olarak yazılır: kip_no 0 = tam, 1 = 2x2, 2 = z14, 3 = 2x2+z3 (metin alan sonucu geçersiz kılar).
+  - test-seti/kaynak.csv varsa ve "mesafe" sütunu içeriyorsa (ör. a30/a50/a70) her grup için ap50_<sınıf>_<grup>,
+    kare_sayisi_<grup> ve etiket_sayisi_<sınıf>_<grup> yazılır (README'deki irtifa kırılımı tablosu bu alanlardır).
+
 Kullanım:
   python3 src/degerlendir.py --test-seti test-seti --model model/model.onnx --sonuc cikti/sonuc.json
 """
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 import time
@@ -26,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tespit import Tespitci, cv2  # noqa: E402
 
 UZANTILAR = (".jpg", ".jpeg", ".png")
+KIP_NO = {"tam": 0, "2x2": 1, "z14": 2, "2x2+z3": 3}  # sonuc.json ek_metrikler.kip_no
 
 
 def etiket_hatasi(mesaj: str):
@@ -109,6 +120,16 @@ def ap_hesapla(puanlar: np.ndarray, dogrular: np.ndarray, gercek_sayisi: int) ->
     return float(deger.mean())
 
 
+def grup_oku(test_seti: Path) -> dict:
+    """test-seti/kaynak.csv'den dosya adı -> mesafe (irtifa) grubu. Dosya ya da sütun yoksa boş sözlük."""
+    yol = test_seti / "kaynak.csv"
+    if not yol.is_file():
+        return {}
+    with yol.open(encoding="utf-8", newline="") as f:
+        satirlar = list(csv.DictReader(f))
+    return {s["dosya"]: s["mesafe"] for s in satirlar if s.get("dosya") and s.get("mesafe")}
+
+
 def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25, en_cok: int = 300,
                 tahmin_dosyasi: Path | None = None) -> dict:
     siniflar = [s.strip() for s in (test_seti / "siniflar.txt").read_text(encoding="utf-8").splitlines() if s.strip()]
@@ -128,7 +149,9 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
     puan = [[] for _ in range(nc)]
     dogru = [[] for _ in range(nc)]
     gercek_sayisi = [0] * nc
-    toplam, model_ms, on_ms, son_ms = [], [], [], []
+    toplam, model_ms, on_ms, son_ms, cikarim = [], [], [], [], []
+    grup = grup_oku(test_seti)  # dosya adı -> irtifa grubu (kaynak.csv yoksa boş)
+    grup_kayit = {}  # grup -> sınıf -> (puan listesi, doğru listesi, etiket sayısı)
     tahminler = []
     for yol in goruntuler:
         bgr = cv2.imread(str(yol))
@@ -137,7 +160,7 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
         h, w = bgr.shape[:2]
         kutular, puanlar, sinif_no, sure = tespitci.tespit(bgr, esik=0.001, en_cok=en_cok)
         toplam.append(sure["toplam_ms"]); model_ms.append(sure["model_ms"])
-        on_ms.append(sure["on_isleme_ms"]); son_ms.append(sure["son_isleme_ms"])
+        on_ms.append(sure["on_isleme_ms"]); son_ms.append(sure["son_isleme_ms"]); cikarim.append(sure.get("cikarim", 1))
         etiket_oku.sinif_sayisi = nc
         gercek = etiket_oku(test_seti / "etiketler" / (yol.stem + ".txt"), w, h)
         for c in range(nc):
@@ -146,6 +169,9 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
             d, sira = eslestir(kutular[m], puanlar[m], g)
             puan[c].append(puanlar[m][sira]); dogru[c].append(d)
             gercek_sayisi[c] += len(g)
+            if yol.name in grup:
+                gk = grup_kayit.setdefault(grup[yol.name], {}).setdefault(c, [[], [], 0])
+                gk[0].append(puanlar[m][sira]); gk[1].append(d); gk[2] += len(g)
         if tahmin_dosyasi is not None:
             for k, p, s in zip(kutular, puanlar, sinif_no):
                 if p >= 0.05:
@@ -159,14 +185,23 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
         p = np.concatenate(puan[c]) if puan[c] else np.zeros(0)
         d = np.concatenate(dogru[c]) if dogru[c] else np.zeros(0, bool)
         a = ap_hesapla(p, d, gercek_sayisi[c])
-        ek[f"ap50_{siniflar[c]}"] = float(round(a, 4)) if not np.isnan(a) else 0.0
-        if not np.isnan(a):
+        if not np.isnan(a):  # etiketi olmayan sınıfın AP'si tanımsız: alan yazılmaz, ortalamaya girmez
+            ek[f"ap50_{siniflar[c]}"] = float(round(a, 4))
             ap.append(a)
         ust = p >= calisma_esigi  # çalışma eşiğindeki kesinlik/duyarlılık (yaklaşık: eşleşme 0.001 eşiğinde yapıldı)
         tp_t += int(d[ust].sum()); fp_t += int((~d[ust]).sum()); gt_t += gercek_sayisi[c]
         ek[f"etiket_sayisi_{siniflar[c]}"] = int(gercek_sayisi[c])
     ek["kesinlik_esik025"] = round(tp_t / max(tp_t + fp_t, 1), 4)
     ek["duyarlilik_esik025"] = round(tp_t / max(gt_t, 1), 4)
+    for g in sorted(grup_kayit):
+        ek[f"kare_sayisi_{g}"] = sum(1 for ad in grup.values() if ad == g)
+        for c, (gp, gd, gs) in sorted(grup_kayit[g].items()):
+            ek[f"etiket_sayisi_{siniflar[c]}_{g}"] = int(gs)
+            a = ap_hesapla(np.concatenate(gp), np.concatenate(gd), gs)
+            if not np.isnan(a):
+                ek[f"ap50_{siniflar[c]}_{g}"] = float(round(a, 4))
+    ek["toplam_ms_ort"] = round(float(np.mean(toplam)), 2)
+    ek["cikarim_sayisi_ort"] = round(float(np.mean(cikarim)), 2)
     ek["model_ms_ort"] = round(float(np.mean(model_ms)), 2)
     ek["on_isleme_ms_ort"] = round(float(np.mean(on_ms)), 2)
     ek["son_isleme_ms_ort"] = round(float(np.mean(son_ms)), 2)
@@ -174,7 +209,7 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
     ek["giris_genislik"] = tespitci.gen
     ek["giris_yukseklik"] = tespitci.yuk
     ek["parca"] = tespitci.parca
-    ek["kip"] = tespitci.kip
+    ek["kip_no"] = KIP_NO[tespitci.kip]  # olcum/calistir.py ek_metrikler'de yalnız sayı kabul eder; metin yazılmaz
     if tahmin_dosyasi is not None:
         tahmin_dosyasi.write_text(json.dumps(tahminler, ensure_ascii=False), encoding="utf-8")
     ort = float(np.mean(toplam))

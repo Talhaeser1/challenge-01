@@ -16,14 +16,14 @@ altyazı eklenebilir. Hedef süre: 70 saniye.
 | Saniye | Görüntü | Söylenen / altyazı |
 |---|---|---|
 | 0–10 | Kart yakından: üzerindeki yazı, kamera kablosu, güç. | "T3 Gemstone O1, kamera doğrudan karta bağlı. Çıkarımın tamamı kartta." |
-| 10–20 | Terminal: `src/canli_3280.py` başlatılır; "HIZLANDIRICI" yazısı ve sağlayıcı listesi görünür. | "Model kartın hızlandırıcısında çalışıyor." |
-| 20–50 | Telefon, pencereden görünen gerçek sokak ile ekrandaki kutulu görüntüyü aynı karede gösterir; geçen araç ve yayalar kutulanır, ekrandaki kare/sn sayısı okunur. | "Görüntü canlı; şu an geçen araç ve insanlar." |
-| 50–62 | Kameranın önüne el sallanır; ekrandaki görüntü aynı anda değişir. Kamera çevrilmez (`--kip z14` sahneden öğrendiği boy haritasını kullanır; kamera oynarsa betik yeniden başlatılmalı). | "Kayıt değil, canlı görüntü; bu sahne test setinde de eğitimde de yok." |
+| 10–20 | Terminal: `src/canli_3280.py --kip 2x2` başlatılır; çalışma yeri satırı ("HIZLANDIRICI" ya da "CPU") ve sağlayıcı listesi görünür. | Ekranda ne yazıyorsa o söylenir. Teslim modeli henüz TIDL için derlenmedi; derlenmeden "hızlandırıcıda" denmez. |
+| 20–50 | Telefon, pencereden görünen gerçek sokak ile ekrandaki kutulu görüntüyü aynı karede gösterir; geçen araçlar ve sahnede yürüyen, duran, oturan **rızası alınmış yetişkin takım üyeleri** kutulanır; ekrandaki kare/sn sayısı okunur. | "Görüntü canlı; şu an sahnedeki araçlar ve takım arkadaşlarımız." |
+| 50–62 | Kameranın önüne el sallanır; ekrandaki görüntü aynı anda değişir. Kamera çevrilmez (varsayılan `--kip 2x2`; `--kip 2x2+z3` kullanılırsa sahneden öğrenilen boy haritası kamera oynayınca geçersiz olur ve betik yeniden başlatılmalıdır). | "Kayıt değil, canlı görüntü; bu sahne test setinde de eğitimde de yok." |
 | 62–70 | Ağ kablosu çekilir ya da `ip route` ile internet olmadığı gösterilir; tespit sürer. | "İnternet yok, kart kendi başına çalışıyor." |
 
 ## Dikkat
 
-- Kişisel veri: yüz ve plaka seçilemeyecek uzaklıkta kalmalı; gerekirse kamera daha yukarıdan baksın.
+- Kişisel veri: kadrodaki kişiler yalnız rızası alınmış yetişkin takım üyeleridir; yoldan geçenleri hedefleyen çekim yapılmaz. Yüz ve plaka seçilemeyecek uzaklıkta kalmalı; gerekirse kamera daha yukarıdan baksın.
   Çekimde yakın plandan kişi görünürse o çekim kullanılmaz (kurgu yasak olduğu için bulanıklaştırma
   yapılamaz, yeniden çekilir).
 - Yedek sahne (sokak uygun değilse ya da hava karanlıksa): kamera, üzerinde oyuncak arabalar ve

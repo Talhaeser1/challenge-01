@@ -3,7 +3,8 @@
 # adımlarından sonra, internet açıkken çalıştırır.
 #
 # Model kartta derlenmez: TIDL derleyicisi yalnız x86 Linux bilgisayarda çalışır. Derlenmiş yapıtlar
-# model/yapitlar/ altında depoda hazır gelir (training/derle_tidl.py ile üretilir). Bu betik yalnız
+# model/yapitlar/ altına konur (training/derle_tidl.py ile üretilir; teslim modeli için henüz yok, bu durumda
+# değerlendirme CPU'da çalışır). Bu betik yalnız
 # gereken dosya ve kütüphanelerin yerinde olduğunu denetler; eksik varsa nedenini açıkça yazar.
 set -euo pipefail
 

@@ -129,6 +129,7 @@ class Tespitci:
         self.kip = kip
         self.parca = 0 if kip == "tam" else (int(parca) if kip == "2x2" and parca is not None and int(parca) >= 2 else 2)
         self.ortusme = float(ortusme)
+        self._pencere_sure = [0.0, 0.0, 0.0]  # parçalı kiplerde pencere başına ön işleme / model / çözme (sn)
         self.secici = SahneSecici() if kip == "z14" else None
         self.boy_haritasi = BoyHaritasi() if kip == "2x2+z3" else None
 
@@ -176,12 +177,28 @@ class Tespitci:
                 yield x0, y0, min(w, int(round(x0 + pw))), min(h, int(round(y0 + ph)))
 
     def _tek_pencere(self, bgr: np.ndarray, esik: float):
+        t0 = time.perf_counter()
         tuval, oran, sol, ust = harf_kutusu(bgr, self.yuk, self.gen)
-        kutular, puanlar, siniflar = coz(self.calistir(tensore(tuval)), self.adimlar, esik)
+        tensor = tensore(tuval)
+        t1 = time.perf_counter()
+        ciktilar = self.calistir(tensor)
+        t2 = time.perf_counter()
+        kutular, puanlar, siniflar = coz(ciktilar, self.adimlar, esik)
         if len(kutular):
             kutular[:, [0, 2]] = (kutular[:, [0, 2]] - sol) / oran
             kutular[:, [1, 3]] = (kutular[:, [1, 3]] - ust) / oran
+        t3 = time.perf_counter()
+        s = self._pencere_sure
+        s[0] += t1 - t0; s[1] += t2 - t1; s[2] += t3 - t2
         return kutular, puanlar, siniflar
+
+    def _sure_sozlugu(self, t0: float, cikarim: int) -> dict:
+        """Parçalı kiplerin süreleri (ms). model_ms yalnız model çağrılarının toplamıdır; ön işleme pencerelerin
+        küçültmesi, son işleme kutu çözme + parça süzme + birleştirme (NMS) ve kalan her şeydir."""
+        t = (time.perf_counter() - t0) * 1e3
+        on, model = self._pencere_sure[0] * 1e3, self._pencere_sure[1] * 1e3
+        return {"on_isleme_ms": on, "model_ms": model, "son_isleme_ms": max(t - on - model, 0.0), "toplam_ms": t,
+                "cikarim": cikarim}
 
     def _parca_tespit(self, bgr, x0, y0, x1, y1, esik, kenar=2.0):
         """Bir parçanın tespitleri (özgün piksel); parça kenarına değen (kesilmiş) kutular atılır."""
@@ -214,15 +231,13 @@ class Tespitci:
     def _parcali_tespit(self, bgr, esik, en_cok, on_sinir, iou_esigi=0.5, kenar=2.0):
         """Tam kare + n x n parça; parça kenarına değen (kesilmiş) kutular atılır, kalanlar NMS ile birleşir."""
         t0 = time.perf_counter()
+        self._pencere_sure = [0.0, 0.0, 0.0]
         h, w = bgr.shape[:2]
         parcalar = [self._tek_pencere(bgr, esik)]
         for x0, y0, x1, y1 in self._parca_pencereleri(w, h):
             parcalar.append(self._parca_tespit(bgr, x0, y0, x1, y1, esik, kenar))
         kutular, puanlar, siniflar = self._birlestir(parcalar, w, h, en_cok, on_sinir, iou_esigi)
-        t = (time.perf_counter() - t0) * 1e3
-        # parçalı modda ön/son işleme model çağrılarıyla iç içe; tamamı toplam süreye yazılır
-        return kutular, puanlar, siniflar, {"on_isleme_ms": 0.0, "model_ms": t, "son_isleme_ms": 0.0, "toplam_ms": t,
-                                            "cikarim": len(parcalar)}
+        return kutular, puanlar, siniflar, self._sure_sozlugu(t0, len(parcalar))
 
     def sahne_sifirla(self):
         """Z14 / 2x2+z3 kipinde boy haritasını siler (kamera oynadıysa ya da sahne değiştiyse çağrılır)."""
@@ -250,6 +265,7 @@ class Tespitci:
     def _z14_tespit(self, bgr, esik, en_cok, on_sinir, iou_esigi=0.5, kenar=2.0):
         """Tam kare her zaman; 2x2 parçalarından yalnız sahne seçicinin seçtikleri (src/sahne_secici.py)."""
         t0 = time.perf_counter()
+        self._pencere_sure = [0.0, 0.0, 0.0]
         h, w = bgr.shape[:2]
         if self.secici.W != w or self.secici.H != h:
             self.secici.sifirla(w, h)
@@ -259,9 +275,9 @@ class Tespitci:
         parcalar = [tam] + [self._parca_tespit(bgr, *pencere[i], esik, kenar) for i in sec]
         kutular, puanlar, siniflar = self._birlestir(parcalar, w, h, en_cok, on_sinir, iou_esigi)
         self.secici.ekle(parcalar)  # nedensel: harita karar verildikten sonra güncellenir
-        t = (time.perf_counter() - t0) * 1e3
-        return kutular, puanlar, siniflar, {"on_isleme_ms": 0.0, "model_ms": t, "son_isleme_ms": 0.0, "toplam_ms": t,
-                                            "cikarim": len(parcalar), "parcalar": sec}
+        sure = self._sure_sozlugu(t0, len(parcalar))
+        sure["parcalar"] = sec
+        return kutular, puanlar, siniflar, sure
 
     def tespit(self, bgr: np.ndarray, esik: float = 0.25, en_cok: int = 300, iou_esigi: float = 0.7,
                on_sinir: int = 2000):

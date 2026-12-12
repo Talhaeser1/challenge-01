@@ -33,19 +33,38 @@ Arama-kurtarma alanını yüksek açıdan gören sabit bir kamerada küçük gö
 
 Referans yazılım ortamı T3 Gemstone OS Minimal v2026.1 (Ubuntu 22.04) ve t3-gem-o1-edgeai 11.0'dır. Kurulumdan sonra uygulama internet bağlantısı olmadan çalışır; çalışma sırasında indirme yapmaz.
 
+Aşağıdaki komutlar kartta (Linux) çalışır; `olcum/calistir.py` Windows'ta çalışmaz (`unshare`/`ip` ve root ister).
+
+1) Bir kez: paketler, hızlandırıcı overlay'i, depo.
+
 ```bash
 sudo apt update
 sudo apt install t3-gem-o1-edgeai git
-git clone https://github.com/<kullanici-adi>/<fork-adi>.git
+sudo cp /boot/uEnv.txt /boot/uEnv.txt.yedek
+# /boot/uEnv.txt içindeki overlays= satırının sonuna boşlukla şunu ekleyin: k3-am67a-t3-gem-o1-edgeai-apps.dtbo
+# (CSI kamera için ayrıca k3-am67a-t3-gem-o1-csi0-imx219.dtbo; ayrıntı docs/kart_gunu.md Adım 1-2)
+sudo reboot
+git clone https://github.com/<kullanici-adi>/challenge-01.git    # takımın fork'u (adı değiştirilmediyse challenge-01)
 cd challenge-01
-sudo -i                       # root kabuğu; aşağıdaki satırlar bu kabukta, AYRI AYRI yazılır
+```
+
+2) Jüri değerlendirmesi (depo kökünde; önce şablon denetimi, sonra test seti koşusu):
+
+```bash
+sudo python3 olcum/kontrol.py --takim gozcu
+sudo python3 olcum/calistir.py --takim gozcu
+```
+
+3) Canlı demo (ayrı terminalde; sürekli çalışan bir sunucudur, **Ctrl+C ile durur**). Satırlar root kabuğunda ayrı ayrı yazılır:
+
+```bash
+sudo -i
 source /opt/t3-edgeai-env
 cd <depo-yolu>/challenge-01
 python3 takimlar/gozcu/src/canli_3280.py --kaynak imx219-ham --kip 2x2 --port 8080
-python3 olcum/calistir.py --takim gozcu
 ```
 
-Test seti değerlendirmesi için depo kökünde `sudo python3 olcum/calistir.py --takim gozcu` komutu kullanılır. Kart günü adımları (kamera modu, derleme, ölçüm, demo): `docs/kart_gunu.md`.
+Kart günü adımları (kamera modu, derleme, ölçüm, demo): `docs/kart_gunu.md`.
 
 **Çıkarım kipleri** (`--kip`, değerlendirmede `KIP=`):
 
@@ -86,7 +105,7 @@ Model tam karenin yanında, kareyi %20 örtüşen 2×2 parçaya bölüp her par�
 | NOMAD kilitli test, 3280 genişlik, 100 görüntü (103 insan) | 0,375 | **0,453** (fark +0,078, %95 GA [+0,014, +0,157]) |
 | Jüri test seti, 1920×1080, 100 kare | 0,368 | **0,462** |
 
-Jüri test setinin irtifa kırılımı:
+Jüri test setinin irtifa kırılımı (AP sütunlarını `degerlendir.sh` kendisi üretir: `sonuc.json` → `ek_metrikler.ap50_insan_a30/_a50/_a70`; irtifa `test-seti/kaynak.csv`'den okunur):
 
 | İrtifa | Kare | İnsan kutusu | AP@0.5 tam kare | AP@0.5 tam kare + 2×2 | Duyarlılık (eşik 0,25) tam kare → 2×2 |
 |---|---:|---:|---:|---:|---:|
@@ -107,7 +126,7 @@ Sabit kamerada bir insanın görüntüdeki boyu, ayağının bulunduğu satıra 
 
 Eğitim gerektirmez, ek çıkarım yapmaz, yalnız numpy kullanır (`src/boy_haritasi.py`). Parametreler ölçümden önce kayda geçirildi ve sonra değiştirilmedi.
 
-**Yöntem:** kendi çektiğimiz karlı sabit kamera videoları (elde 4K çekim, yazılımla sabitlendi, 3280×1845'e küçültüldü; kişiler yoldan geçenler, görüntülenme rızaları olmadığı için görüntüler yayımlanmadı) "durak" (kameranın sabit kaldığı aralık) birimine bölündü. Ayar, doğrulama ve test bölmesi videolara bakmadan yapıldı. Adaylar ve kabul ölçütü ön kayda yazıldı; test bir kez koşuldu. Güven aralıkları durak düzeyinde küme bootstrap ile hesaplandı. Model karma5 ara ağırlığı (eğitim 1280), bakılan kare 3280×1845, bilgisayar CPU'su, float. Taban: 2×2.
+**Yöntem:** kendi çektiğimiz karlı sabit kamera videoları (elde 4K çekim, yazılımla sabitlendi, 3280×1845'e küçültüldü) "durak" (kameranın sabit kaldığı aralık) birimine bölündü. Ayar, doğrulama ve test bölmesi videolara bakmadan yapıldı. Adaylar ve kabul ölçütü ön kayda yazıldı; test bir kez koşuldu. Güven aralıkları durak düzeyinde küme bootstrap ile hesaplandı. Model karma5 ara ağırlığı (eğitim 1280), bakılan kare 3280×1845, bilgisayar CPU'su, float. Taban: 2×2.
 
 | Ölçüm (Z3 − 2×2, insan AP@0.5) | Tüm kişi | Zor kişi (duran/oturan/yatan/örtülü) |
 |---|---:|---:|
@@ -117,6 +136,10 @@ Eğitim gerektirmez, ek çıkarım yapmaz, yalnız numpy kullanır (`src/boy_har
 
 Okuma: tüm kişilerde artış anlamlı. Ön kayıttaki ana kabul ölçütü (zor kişide ≥ +0,03 ve GA alt ucu > 0) ise GA alt ucu negatif olduğu için **geçilmedi**. Test küçüktür: 263 kişi, 23 zor kişi. Artış, ayar videosuyla aynı manzaradaki 3 duraktan geldi; yeni manzaradaki kişili tek durakta fark 0, kalan iki durakta fark hesaplanamadı. Bu testte tam kare (0,448) 2×2'den (0,431) yüksekti; kişiler büyüktü (tam kare model girişinde 16 pikselin altında kişi yok). Bu yüzden Z3 varsayılan değil, sabit kamera için seçenek (`--kip 2x2+z3`).
 
+**Kişisel veri:** Z3 testinde kullanılan kendi çekimlerimiz yayımlanmadı ve depoda yok; kişiler tanınamayacak uzaklıktadır; yalnız sayısal sonuçlar paylaşıldı. Demo videosu yalnız rızası alınmış yetişkin takım üyeleriyle çekilecek (`docs/demo_senaryosu.md`).
+
+**Canlı akışta bellek sınırı:** boy haritası en çok son 2000 noktayı tutar (`src/boy_haritasi.py`), böylece saatlerce süren akışta bellek ve süre büyümez. Ölçüm videolarında bir durakta biriken en çok nokta 797 olduğu için bu sınır ölçülen sonucu değiştirmez; ayar (1007 kare) ve test (624 akış karesi) bölümlerinde sınırlı sürüm ölçüm koduyla birebir aynı puanları verdi.
+
 ### Hızlandırıcı planı ve kartta ölçülecekler
 
 Kart henüz elimizde değil. Kartta ölçülecek her şey bu tabloda toplandı; README'nin başka yerindeki sayılar bilgisayar ölçümüdür.
@@ -124,7 +147,7 @@ Kart henüz elimizde değil. Kartta ölçülecek her şey bu tabloda toplandı; 
 | Konu | Plan | Bilgisayarda bilinen | Kartta ölçülecek |
 |---|---|---|---|
 | TIDL 8 bit derleme | karma5'i edgeai-tidl-tools 11_00_06_00 ile 8 bit derlemek (`training/derle_tidl.py`, `docs/kart_gunu.md` Adım 5) | Eski model 360/360 düğümle C7x'te derlendi; 8 bit benzetimde mAP 0,663 → 0,610 (eski model, 30 karelik model seçimi doğrulaması). karma5 grafiği aynı yapıda (360 düğüm, Shape 0, dinamik Slice 0) ama **henüz derlenmedi**; `model/yapitlar/` yok, betikler CPU'ya düşer ve `sonuc.json`'a `hizlandirici_kullanildi: 0` yazar | 8 bit doğruluk kaybı, model süresi |
-| İlk/son katman 16 bit | 8 bit kayıp büyükse ilk evrişim ve baş katmanlarını 16 bit derlemek | Derleme seçeneği hazır; seçenek adları TI belgesinden, katman adlarının doğru eşleştiği doğrulanmadı | doğruluk ve süre farkı |
+| 16 bit derleme | 8 bit kayıp büyükse 16 bit derlemek | `training/derle_tidl.py --bit 16` yalnız **tüm ağı** 16 bit derler. Yalnız ilk/son katmanları 16 bit yapan katman bazlı seçenek betikte **yok** (eklenmedi) | doğruluk ve süre farkı |
 | İki C7x çekirdeği | 5 pencereyi iki oturuma bölmek (`canli_3280.py --oturum 2`, `core_number` 1 ve 2) | AM67A veri sayfasında C7x+MMA "Dual Core"; iki oturumun aynı yapıtı paylaşması doğrulanmadı | kare başına süre |
 | MSC ile donanımda küçültme | Tam kare + 4 parçanın küçültmesini A53 yerine VPAC MSC'de yapmak (tek geçişte 5 çıkış; ölçekler 4× sınırı içinde) | MSC benzeri iki-doğrusal küçültme INTER_AREA'ya göre insan AP50 −0,021; Gauss ön süzgeçle −0,008 (250 kendi karemiz, etiket model ön etiketi, GA yok: ön fikir) | gerçek MSC çıktısıyla aynı karelerde doğruluk; ön işleme süresi |
 | Kamera ve canlı akış | IMX219 3280×2464 kipi, 16:9 kırpım, `canli_3280.py` | Kartta denenmedi | kare hızı, gecikme (p50/p95), görüntü kalitesi |

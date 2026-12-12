@@ -16,6 +16,7 @@ Kullanılan dosyalar (hepsi depoda):
 | `src/canli_3280.py` | Canlı tespit, MJPEG yayını, fps ve p50/p95 süreleri |
 | `src/demo_kaydet.py` | 30–90 sn mp4 + üst yazı (yedek kayıt; yarışmanın istediği tek çekim video değildir) |
 | `src/sahne_secici.py` | Z14 sahne seçici (yalnız numpy) |
+| `src/boy_haritasi.py` | Z3 boy haritası (`--kip 2x2+z3`; yalnız numpy) |
 | `degerlendir.sh` | Test seti üzerinde mAP@0.5, fps, gecikme |
 | `model/model.onnx` | Teslim modeli (karma5). **Henüz derlenmedi.** |
 | `model/eski/yapitlar_gunduz/` | ESKİ modelin (`model/eski/gunduz1280_es_oku.onnx`) TIDL yapıtları; yeni model için kullanılamaz. `model/yapitlar/` yeni model derlenince oluşur |
@@ -65,8 +66,8 @@ Sözdizimi kaynağı: TI `edgeai-gst-apps/scripts/setup_cameras.sh` (setup_imx21
 
 ## Adım 4 — Depoyu karta alma
 
-`git clone` (ya da USB bellekle kopya). Kural: ONNX ile yapıt klasörü **aynı derlemeden** olmalıdır; depodaki
-`model/yapitlar/` yalnız `model/model.onnx` içindir. Kopya denetimi (kamerasız):
+`git clone` (ya da USB bellekle kopya). Kural: ONNX ile yapıt klasörü **aynı derlemeden** olmalıdır; `model/yapitlar/`
+(şu an yok; Adım 5 ile oluşur) yalnız `model/model.onnx` için kullanılır. Kopya denetimi (kamerasız):
 `python3 src/canli_3280.py --kaynak sahte --kare 5 --cihaz cpu`.
 
 ## Adım 5 — TIDL derleme (yalnız x86-64 Linux bilgisayarda)
@@ -89,7 +90,7 @@ Beklenen: tek alt çizge, düğümlerin tamamı C7x'te (eski modelde 360/360). D
 | Yap | Aynı test setinde iki koşu: `CIHAZ=cpu ./degerlendir.sh` (float, CPU) ve `CIHAZ=tidl ./degerlendir.sh` (8 bit, hızlandırıcı). İkisi de varsayılan `KIP=2x2` ile; tek çıkarım karşılaştırması için `KIP=tam`. |
 | Bak | `sonuc.json`: `metrik_degeri`, `ek_metrikler.ap50_insan`, `duyarlilik_esik025`, `hizlandirici_kullanildi`. |
 | Beklenen | Bilgisayardaki 8 bit benzetimde (30 kare) mAP@0.5 0,663 → 0,610 düştü; kartta farklı çıkabilir. Kartta ölçülmeden sayı söylenmez. |
-| Karar | Kayıp büyükse: 16 bit katmanlarla yeniden derleme (hız bedeli) ya da çalışma eşiğini düşürme (kesinlik bedeli). Ölçülen sayı README'ye yazılır. |
+| Karar | Kayıp büyükse: tüm ağı 16 bit yeniden derleme (`derle_tidl.py --bit 16`; hız bedeli; katman bazlı 16 bit seçeneği betikte yok) ya da çalışma eşiğini düşürme (kesinlik bedeli). Ölçülen sayı README'ye yazılır. |
 | Dikkat | Test seti 1920x1080'dir; 2x2 hücreler burada büyütülür. Bu adımda yalnız float ↔ 8 bit **farkına** bakılır. |
 
 ## Adım 7 — Canlı çalıştırma

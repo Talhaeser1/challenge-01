@@ -3,8 +3,9 @@
 - `model.onnx` — YOLO26n, 2 sınıf (0 tasit, 1 insan), giriş `images` 1×3×736×1280 (RGB, 0–1), opset 17.
   Çıkışlar: `kutu8, sinif8, kutu16, sinif16, kutu32, sinif32` (ham özellik haritaları; kutu çözme
   `src/tespit.py` içinde). Sınıf adları, adımlar ve giriş boyutu dosyanın üst verisinde yazılıdır.
-- `yapitlar/` — yeni model kartta derlenince buraya konacak (şu an yok). Eski modelin derlemesi: `eski/yapitlar_gunduz/`.
-  Derleme bilgisayarda yapılmıştır; kart üstünde çalıştırma kart gelince doğrulanacak. Klasör
+- `yapitlar/` — yeni model x86-64 Linux bilgisayarda (`training/derle_tidl.py`) derlenince buraya konacak (şu an yok;
+  TIDL derleyicisi kartta çalışmaz). Eski modelin derlemesi: `eski/yapitlar_gunduz/`.
+  Eski derleme bilgisayarda yapılmıştır; kart üstünde çalıştırma kart gelince doğrulanacak. Klasör
   silinirse `degerlendir.sh` modeli CPU'da çalıştırır ve `sonuc.json`'a `hizlandirici_kullanildi: 0` yazar.
 
 Dosyalar depo içindedir; `indir.txt` kullanılmıyor.
@@ -38,7 +39,7 @@ C7x'te). Yeni `model.onnx` için kullanılamaz. Kartta TIDL ile çalıştırmada
 |---|---|---:|---:|
 | Depo test seti (NOMAD 1920×1080, 100 kare, `degerlendir.sh`) | tam kare | 0,368 | 0,130 |
 | Depo test seti | tam kare + 2×2 | **0,462** | 0,247 |
-| NOMAD kilitli test (100 görüntü, 3280 genişlik) | tam kare + 2×2 | 0,453 (fark +0,155, %95 GA [+0,068, +0,248]) | 0,298 |
+| NOMAD kilitli test (100 görüntü, 3280 genişlik) | tam kare + 2×2 | 0,453 (karma5 − eski: +0,155, %95 GA [+0,068, +0,248]) | 0,298 |
 | NOMAD kilitli test | tam kare | 0,375 | — |
 
 Uyarı: iki küme de drone görüntüsüdür ve hedef senaryo (yüksekte sabit kamera) dışındadır. Bu sayılar senaryodaki

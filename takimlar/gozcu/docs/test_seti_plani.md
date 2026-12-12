@@ -1,5 +1,8 @@
 # Test seti planı
 
+> **Eski plan (12 Aralık 2026 notu).** Teslimde Seçenek B kullanıldı: NOMAD'dan 100 kare (`test-seti/README.md`).
+> Aşağıdaki "0,66 mAP" eski modelin doğrulama sayısıdır; güncel sonuçlar README'dedir. Belge geçmiş kaydı olarak duruyor.
+
 ## Neden hazır veri konmuyor
 
 Eğitimde kullandığımız VisDrone ve Okutama kareleri ile TEKNOFEST oturum kareleri depoya konmaz:

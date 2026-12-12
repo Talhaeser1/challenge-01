@@ -16,6 +16,9 @@ Kurallar (ön kayıtlı parametreler; kilitli testte ölçülen sürümle AYNI, 
 - Yalnız insan sınıfının puanı değişir; taşıt kutuları ve kutu koordinatları olduğu gibi kalır.
 - Nedensellik: şimdiki karenin tespitleri haritaya puan düzeltildikten SONRA eklenir (ham puanlarla).
 - Kamera yer değiştirirse ya da sahne değişirse harita geçersizdir: sifirla() çağrılmalı.
+- Üst sınır (en_cok_nokta = 2000): harita yalnız son 2000 noktayı tutar; saatlerce süren canlı akışta bellek ve
+  polyfit süresi sınırsız büyümez. Ölçüm videolarında bir durakta biriken en çok nokta 797 idi (ayar bölümü), yani
+  sınır ölçülen sonuçları değiştirmez (ayar 1007 + test 624 karede ölçüm koduyla puanlar birebir aynı çıktı).
 
 Sınır: ardışık kareler ister. Birbirinden bağımsız tek karelerden oluşan bir test setinde (her kare ayrı sahne)
 harita kurulamaz ya da yanlış sahneden öğrenir; bu yüzden jüri test setinde kullanılmaz (varsayılan kip 2x2).
@@ -29,9 +32,11 @@ INSAN = 1
 
 class BoyHaritasi:
     def __init__(self, p_guc: float = 0.5, en_az: int = 8, yayilim: float = 0.1, kirp: float = 1.5,
-                 uyum: tuple = (0.67, 1.5), uyum_us: float = 0.7, ayk: tuple = (0.4, 2.5), ayk_carpan: float = 0.5):
+                 uyum: tuple = (0.67, 1.5), uyum_us: float = 0.7, ayk: tuple = (0.4, 2.5), ayk_carpan: float = 0.5,
+                 en_cok_nokta: int = 2000):
         self.p_guc, self.en_az, self.yayilim, self.kirp = float(p_guc), int(en_az), float(yayilim), float(kirp)
         self.uyum, self.uyum_us, self.ayk, self.ayk_carpan = uyum, float(uyum_us), ayk, float(ayk_carpan)
+        self.en_cok_nokta = int(en_cok_nokta)
         self.W = self.H = None
         self.boy: list[tuple[float, float]] = []
 
@@ -83,6 +88,8 @@ class BoyHaritasi:
         m = (np.asarray(siniflar) == INSAN) & (np.asarray(puanlar) >= self.p_guc)
         for k in np.asarray(kutular, np.float32)[m]:
             self.boy.append((float(k[3]), float(max(k[3] - k[1], k[2] - k[0]))))
+        if len(self.boy) > self.en_cok_nokta:  # yalnız en yeni noktalar tutulur (uzun canlı akışta bellek/süre sınırı)
+            del self.boy[:len(self.boy) - self.en_cok_nokta]
 
     def kare(self, kutular, puanlar, siniflar, W: int, H: int):
         """Bir kare: (gerekirse sıfırla) -> uygula -> ekle. Döndürür: düzeltilmiş puanlar."""

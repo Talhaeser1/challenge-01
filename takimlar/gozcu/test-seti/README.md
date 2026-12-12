@@ -31,10 +31,11 @@ kutuları YOLO biçimine çevrildi; NOMAD'ın tek sınıfı (kişi) bizim `insan
 ## Sınırlama
 
 Set yalnız `insan` sınıfı içerir; `tasit` için AP bu sette ölçülmez (etiket sayısı 0).
-Taşıt başarısı README'deki doğrulama sonuçlarında ayrıca verilir.
+Taşıt AP'si bu depoda ölçülmüş olarak verilmez; `degerlendir.sh` etiketi olmayan sınıf için `ap50_tasit` alanını
+`sonuc.json`'a yazmaz (yalnız `etiket_sayisi_tasit: 0`).
 
 **Senaryo dışı.** Bu set drone görüntüsüdür (30–70 m irtifa) ve 1920×1080'e küçültülmüştür. Hedef senaryomuz ise
 yüksekte duran sabit kamera ve 3280×1845 karedir. Set yalnız genellemeyi gösterir. Ana iddia (sabit kamerada uzak küçük
 insan, 2×2 ve Z14) bu setle **doğrulanmaz**. 1920×1080'de 2×2 parçalar 1,2 kat büyütülür, yani yeni piksel bilgisi
-gelmez. Sabit kamerayla çektiğimiz iç test videolarında yoldan geçen kişiler var ve görüntülenme rızaları yok; bu yüzden
-o videolar depoya konmadı.
+gelmez. Sabit kamerayla çektiğimiz iç test videoları yayımlanmadı ve depoya konmadı; kişiler tanınamayacak uzaklıktadır,
+yalnız sayısal sonuçlar paylaşıldı (README, Z3 bölümü).
