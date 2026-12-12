@@ -77,3 +77,17 @@ SHA256 `a79e32f5e3d60cc63e789e157f77f23a27f2966c1e46cbddbff5dd694534b6ea` analiz
 TEST'te tüm kişi 0,431 → 0,458 (+0,028, %95 GA [+0,013, +0,059]); zor kişi +0,033, GA [−0,009, +0,066]. C2'nin
 "GA alt ucu > 0" şartı zor kişide sağlanmadığı için ana kabul ölçütü **geçilmedi**. Depodaki
 `src/analiz/bootstrap_durak.py`, `docs/sonuclar/` CSV'lerinden bu sayıları birebir yeniden üretir.
+
+EK v9.3 ve v9.10'da söz verilen ek raporlar:
+
+- İşaret çevirmeli kesin permütasyon (tek yönlü; farkı tanımsız duraklar, yani hedef kişisi olmayanlar, dışarıda):
+  tüm kişide 4 durak (16 işaret), zor kişide 3 durak (8 işaret). Z3 − 2×2: tüm kişi p = 0,125, zor kişi p = 0,25.
+  Z9 − 2×2: tüm kişi p = 0,5625, zor kişi p = 0,75.
+- Holm (2 aday): Z3 tüm kişi 0,25, zor kişi 0,50; Z9 tüm kişi 0,5625, zor kişi 0,75. Ön kayıtta α yazılmadı. Bu durak
+  sayısıyla en küçük ulaşılabilir p (1/16 ve 1/8) Holm'la 0,125 ve 0,25 olur; α = 0,05'te anlamlılık mümkün değildi.
+- Bilinen yanlılık (EK v9.1'de yazıldığı gibi): test etiketleri karma5 2×2 ön etiketinin elle kontrol edilmesiyle
+  hazırlandı; ölçüm 2×2 tabanı lehine yanlı olabilir. Yanlılığın büyüklüğü ölçülmedi.
+- Model: ön kayıt gereği karma5 ara ağırlığı. Teslim modeli (`model/model.onnx`) karma5'in son en iyi ağırlığıdır; Z3
+  kazancı teslim ağırlığıyla ölçülmedi.
+- Kare sayısı: test bölümünde 6 durak 5 fps ile işlendi (624 akış karesi; Z3 haritası hepsiyle güncellenir). AP yalnız
+  durak başına 24, toplam 144 elle kontrol edilmiş karede hesaplandı.
