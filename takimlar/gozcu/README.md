@@ -77,6 +77,12 @@ Kart günü adımları (kamera modu, derleme, ölçüm, demo): `docs/kart_gunu.m
 
 Kartın CSI kamerası için `src/canli_3280.py`, USB kamera için `src/canli.py` kullanılır. `2x2+z3` ve `z14` kiplerinde kamera yer değiştirirse betik yeniden başlatılmalıdır (öğrenilen harita o sahneye aittir).
 
+**Hızlandırıcı yokken: CPU'ya düşüş ve süre koruması.**
+
+- `CIHAZ=oto` (varsayılan; `tespit.py`, `degerlendir.py`, `canli.py`, `canli_3280.py`): `model/yapitlar/` yoksa, onnxruntime'da `TIDLExecutionProvider` yoksa, yapıt klasöründeki `model_ozeti.json` (`training/derle_tidl.py` yazar; derlenen ONNX'in adı ve SHA256'sı) `model/model.onnx`'in SHA256'sıyla tutmuyorsa ya da TIDL oturumu hata verirse, nedeni stderr'e yazılır ve CPU'da devam edilir (`sonuc.json` → `hizlandirici_kullanildi: 0`). `CIHAZ=tidl` aynı durumlarda hata verip durur.
+- CPU'da 2×2, tam kareden yaklaşık 5 kat yavaştır (bilgisayarda 100 karede kare başına 347 ms ve 72 ms). `olcum/calistir.py`, `degerlendir.sh`'i varsayılan olarak 1800 sn sonra durdurur (`--zaman-asimi`). Bu yüzden hızlandırıcı kullanılmıyorsa ilk `TAHMIN_KARE` (varsayılan 5) karenin süresinden toplam süre tahmin edilir. Tahmin `SURE_ESIGI`'ni (varsayılan 1440 sn, 1800'ün %80'i) aşıyorsa kip tam kareye çevrilir ve tüm kareler baştan tam kareyle ölçülür. `sonuc.json` → `ek_metrikler`: `kip_no` (kullanılan kip: 0 tam, 1 2×2), `istenen_kip_no`, `kip_gecisi` (1 = tam kareye geçildi), `tahmini_sure_sn`, `sure_esigi_sn`. `SURE_ESIGI=0` korumayı kapatır.
+- Bilgisayarda denetim (12 Aralık, Windows, CPU): varsayılan koşu yine **0,4616** verdi (tahmin 45,7 sn, gerçek süre 45,5 sn, geçiş yok). `SURE_ESIGI=10` ile zorlanan koşuda `kip_gecisi: 1`, `kip_no: 0` yazıldı ve sonuç `KIP=tam` koşusuyla aynı çıktı (0,3677). İki `sonuc.json` da `olcum/calistir.py`'nin sonuç doğrulayıcısından geçti.
+
 ## Model
 
 Teslim modeli kendi eğittiğimiz **karma5**'tir.
@@ -89,6 +95,15 @@ Teslim modeli kendi eğittiğimiz **karma5**'tir.
 - **Eğitim ayarları (karma5):** başlangıç NOMAD aşamasının ağırlığı, giriş 1280, AdamW, öğrenme oranı 0,0003, warmup 1, yığın 6, ölçek artırımı 0,3, en çok 300 tur ve erken durdurma (sabır 20); doğrulamada en iyi tur seçildi (doğrulama mAP50 0,686). Değerler ağırlık dosyasının eğitim kaydından okundu. Not: 1. aşama (VisDrone) erken durdurmasız, sabit 40 turdur. Tek ekran kartlı bilgisayarda eğitildi. Betikler: `training/egit_yolo26n.py` (YOLO26n), `training/yolox/` (YOLOX yedeği); dönüştürme ve derleme `training/` altında.
 - **Çözünürlük:** eğitim 1280. Kartta bakılan kare 3280×1845: tam kare ×0,39, 2×2 parça ×0,70 küçültülerek modele girer.
 - **Metrik seçimi:** mAP@0.5. Küçük nesnelerde birkaç piksellik konum farkı IoU'yu belirgin etkileyebildiği için 0,5 IoU eşiği seçildi. Sınıf bazında AP, her sınıfın etiket sayısı ve 0,25 çalışma eşiğinde kesinlik/duyarlılık da `sonuc.json`'a yazılır.
+- **Eşik politikası:** mAP, puan eşiğinden bağımsızdır (tespitler 0,001 eşiğinde alınır, eğri bütünüyle hesaplanır). 0,25 yalnız kesinlik/duyarlılık için sabit bir raporlama noktasıdır; bir doğrulama kümesinde eşik taranarak seçilmedi. Ultralytics'in tahmin varsayılanıyla aynı değerdir (`ultralytics/cfg/default.yaml`, 8.4.220: predict 0,25). Bedeli: jüri test setinde 0,25'te tam kare kesinlik 0,4675 / duyarlılık 0,3495, 2×2 kesinlik 0,3264 / duyarlılık 0,4563 (parçalar ek doğru tespitle birlikte ek yanlış alarm da getirir). Kartta canlı kullanım için eşik ayrıca seçilmelidir.
+- **OpenCV olmadan:** Kart imajında (t3-gem-o1-edgeai 11.0) OpenCV'nin hazır gelip gelmediğini depodaki yarışma belgelerinden doğrulayamadık (şablonun `requirements.txt`'i `opencv-python-headless`'i yalnız örnek satır olarak verir). Bu yüzden `src/tespit.py` ve `src/degerlendir.py` cv2 yoksa Pillow ile çalışır: okuma `Image.open`, küçültme BOX (alan ortalaması), büyütme BILINEAR, NMS numpy. `kurulum.sh` ikisi de yoksa açık hata verir. Ölçüm (bilgisayar, CPU, float, jüri test seti 100 kare; Pillow yolu `GOZCU_CV2=0` ile zorlandı; OpenCV 5.1.0, Pillow 13.0.0):
+
+  | Kip | cv2 yolu: mAP@0.5 (kesinlik / duyarlılık @0,25, ms/kare) | Pillow yolu | Fark (mAP) |
+  |---|---|---|---:|
+  | tam kare + 2×2 | **0,4616** (0,3264 / 0,4563, 347) | 0,4626 (0,3197 / 0,4563, 406) | +0,0010 |
+  | tam kare | 0,3677 (0,4675 / 0,3495, 72) | 0,3745 (0,4691 / 0,3689, 82) | +0,0068 |
+
+  JPEG çözme iki yolda 100 karenin hepsinde bit bit aynı çıktı; fark küçültme yönteminden (INTER_AREA ↔ BOX) ve 2×2'de NMS uygulamasından (cv2.dnn.NMSBoxes ↔ numpy) gelir. README'deki sayılar cv2 yoluyladır. Hangi yolun kullanıldığı `sonuc.json` → `ek_metrikler.goruntu_kutuphanesi_no` alanında yazılır (0 cv2, 1 Pillow).
 - **Sızıntı denetimi:** karma5 eğitiminde NOMAD kareleri var. Jüri test setinin 25 NOMAD dizisinin hiçbiri karma5 eğitim listesinde yok (12 Aralık'ta denetlendi).
 - **Kar hakkında:** karma5'in eğitim verisinde karlı zeminli az sayıda drone karesi var (eğitim satırlarının yaklaşık %0,5'i). Etiketli gerçek kar yağışı ya da sabit kamera kar görüntüsü yok. VisDrone ve Okutama-Action'da kar sahnesi olup olmadığı doğrulanmadı.
 

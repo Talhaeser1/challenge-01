@@ -1,6 +1,12 @@
 """İHA görüntüsünde insan ve taşıt tespiti: ön işleme, çıkarım ve kutu çözme.
 
-Bağımlılık: numpy, onnxruntime, opencv (cv2). Ultralytics ya da PyTorch gerekmez.
+Bağımlılık: numpy, onnxruntime ve görüntü okuma/küçültme için opencv (cv2) ya da yedek olarak Pillow. Ultralytics ya da
+PyTorch gerekmez. cv2 yoksa (ya da GOZCU_CV2=0 ise) Pillow yolu kullanılır: okuma Image.open, küçültme BOX (alan
+ortalaması), büyütme BILINEAR, NMS numpy; çıktı farkı README'de (Model → OpenCV olmadan) ölçülerek yazılıdır.
+
+TIDL: cihaz "oto" iken TIDL oturumu açılamazsa (onnxruntime'da TIDLExecutionProvider yok, yapıt klasörü yok,
+yapıt klasöründeki model_ozeti.json model dosyasının SHA256'sıyla tutmuyor ya da oturum hata veriyor) stderr'e nedeni
+yazılır ve CPU oturumu açılır. cihaz "tidl" iken aynı durumlar hata verir.
 
 Model, başın yalnız evrişim çıktılarını verir (altı tensör): her ölçek (adım 8, 16, 32) için
   kutu  (1, 4, Y, G): ızgara hücresinin merkezinden sol, üst, sağ, alt kenara uzaklık (ızgara birimi)
@@ -10,6 +16,7 @@ grafikte TopK, GatherElements gibi hızlandırıcının desteklemediği işleçl
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -22,16 +29,80 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+cv2 = None
+if os.environ.get("GOZCU_CV2", "1") != "0":  # GOZCU_CV2=0: cv2 kurulu olsa da Pillow yedek yolunu sına
+    try:
+        import cv2
+    except ImportError:  # kart imajında opencv yoksa Pillow yolu kullanılır
+        cv2 = None
 try:
-    import cv2
-except ImportError:  # kartta opencv yoksa requirements.txt ile kurulur
-    cv2 = None
+    from PIL import Image
+except ImportError:
+    Image = None
 
 from sahne_secici import SahneSecici  # noqa: E402  (aynı klasör)
 from boy_haritasi import BoyHaritasi  # noqa: E402  (aynı klasör)
 
 DOLGU = 114
 KIPLER = ("tam", "2x2", "z14", "2x2+z3")
+OZET_ADI = "model_ozeti.json"  # yapıt klasöründe; training/derle_tidl.py yazar
+
+
+def goruntu_kutuphanesi() -> str:
+    """Görüntü okuma/küçültmede kullanılan kütüphane: "cv2" ya da "pillow"."""
+    if cv2 is not None:
+        return "cv2"
+    if Image is not None:
+        return "pillow"
+    raise ImportError("Görüntü okumak için opencv (cv2) ya da Pillow gerekir; ikisi de kurulu değil "
+                      "(requirements.txt'teki açıklamaya bakın)")
+
+
+def goruntu_oku(yol) -> np.ndarray | None:
+    """Görüntüyü BGR uint8 (Y, G, 3) olarak okur; okunamazsa None (cv2.imread gibi)."""
+    if goruntu_kutuphanesi() == "cv2":
+        return cv2.imread(str(yol))
+    try:
+        with Image.open(str(yol)) as resim:
+            rgb = np.asarray(resim.convert("RGB"))
+    except OSError:
+        return None
+    return np.ascontiguousarray(rgb[:, :, ::-1])
+
+
+def _boyutlandir(bgr: np.ndarray, yw: int, yh: int, kucult: bool) -> np.ndarray:
+    """Küçültmede INTER_AREA (Pillow: BOX), büyütmede INTER_LINEAR (Pillow: BILINEAR)."""
+    if goruntu_kutuphanesi() == "cv2":
+        return cv2.resize(bgr, (yw, yh), interpolation=cv2.INTER_AREA if kucult else cv2.INTER_LINEAR)
+    ornekleme = getattr(Image, "Resampling", Image)
+    yontem = ornekleme.BOX if kucult else ornekleme.BILINEAR
+    return np.asarray(Image.fromarray(np.ascontiguousarray(bgr)).resize((yw, yh), yontem))
+
+
+def dosya_sha256(yol) -> str:
+    h = hashlib.sha256()
+    with open(yol, "rb") as f:
+        for parca in iter(lambda: f.read(1 << 20), b""):
+            h.update(parca)
+    return h.hexdigest()
+
+
+def yapit_uyumu(model_yolu, yapit_dizini) -> str | None:
+    """Yapıt klasöründeki model_ozeti.json'u model dosyasıyla karşılaştırır. None: uyumlu; metin: neden kullanılamaz."""
+    ozet_yolu = Path(yapit_dizini) / OZET_ADI
+    if not ozet_yolu.is_file():
+        return (f"yapıt klasöründe {OZET_ADI} yok; yapıtın bu model için derlendiği denetlenemedi "
+                "(training/derle_tidl.py bu dosyayı yazar)")
+    try:
+        ozet = json.loads(ozet_yolu.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as hata:
+        return f"{OZET_ADI} okunamadı: {hata}"
+    kabul = {ozet.get("onnx_sha256"), ozet.get("onnx_sha256_derleme_oncesi")} - {None, ""}
+    sha = dosya_sha256(model_yolu)
+    if sha not in kabul:
+        return (f"model-yapıt uyuşmazlığı: {Path(model_yolu).name} SHA256 {sha[:16]}..., yapıtlar "
+                f"{ozet.get('onnx_ad', '?')} için derlenmiş ({', '.join(sorted(k[:16] for k in kabul)) or 'özet yok'}...)")
+    return None
 
 
 def harf_kutusu(bgr: np.ndarray, yuk: int, gen: int):
@@ -41,8 +112,7 @@ def harf_kutusu(bgr: np.ndarray, yuk: int, gen: int):
     yw, yh = int(round(w * oran)), int(round(h * oran))
     # Küçültmede INTER_AREA: büyük kareden (4K/3280) inerken ince ayrıntıyı (uzak insan) korur.
     # Okutama TEST 578 karede insan AP 0.696 -> 0.753 (10 videonun 10'unda artış).
-    yontem = cv2.INTER_AREA if oran < 1 else cv2.INTER_LINEAR
-    kucuk = cv2.resize(bgr, (yw, yh), interpolation=yontem) if (yw, yh) != (w, h) else bgr
+    kucuk = _boyutlandir(bgr, yw, yh, oran < 1) if (yw, yh) != (w, h) else bgr
     sol = int(round((gen - yw) / 2 - 0.1))
     ust = int(round((yuk - yh) / 2 - 0.1))
     tuval = np.full((yuk, gen, 3), DOLGU, np.uint8)
@@ -133,24 +203,44 @@ class Tespitci:
         self.secici = SahneSecici() if kip == "z14" else None
         self.boy_haritasi = BoyHaritasi() if kip == "2x2+z3" else None
 
+        if cihaz not in ("oto", "tidl", "cpu"):
+            raise ValueError(f"cihaz oto, tidl ya da cpu olmalı: {cihaz}")
         mevcut = ort.get_available_providers()
         secenek = ort.SessionOptions()
         secenek.log_severity_level = 3
-        tidl = cihaz in ("oto", "tidl") and "TIDLExecutionProvider" in mevcut and bool(yapit_dizini)
-        if cihaz == "tidl" and not tidl:
-            raise RuntimeError("TIDL istendi ama TIDLExecutionProvider ya da derlenmiş yapıt klasörü yok")
-        if tidl:
-            # [KART GELİNCE] seçenek adları edgeai-tidl-tools 11.0 örneğiyle karşılaştırılacak
-            tidl_secenek = {
-                "tidl_tools_path": os.environ.get("TIDL_TOOLS_PATH", ""),
-                "artifacts_folder": yapit_dizini,
-                "debug_level": 0,
-            }
-            self.oturum = ort.InferenceSession(
-                model_yolu, sess_options=secenek,
-                providers=["TIDLExecutionProvider", "CPUExecutionProvider"],
-                provider_options=[tidl_secenek, {}])
-        else:
+        self.oturum = None
+        self.tidl_neden = None  # TIDL istenip kullanılamadıysa nedeni
+        if cihaz in ("oto", "tidl"):
+            if "TIDLExecutionProvider" not in mevcut:
+                neden = f"onnxruntime'da TIDLExecutionProvider yok (sağlayıcılar: {mevcut})"
+            elif not yapit_dizini or not Path(yapit_dizini).is_dir():
+                neden = "derlenmiş yapıt klasörü yok (model/yapitlar)"
+            else:
+                neden = yapit_uyumu(model_yolu, yapit_dizini)
+            if neden is None:
+                # [KART GELİNCE] seçenek adları edgeai-tidl-tools 11.0 örneğiyle karşılaştırılacak
+                tidl_secenek = {
+                    "tidl_tools_path": os.environ.get("TIDL_TOOLS_PATH", ""),
+                    "artifacts_folder": str(yapit_dizini),
+                    "debug_level": 0,
+                }
+                try:
+                    oturum = ort.InferenceSession(
+                        model_yolu, sess_options=secenek,
+                        providers=["TIDLExecutionProvider", "CPUExecutionProvider"],
+                        provider_options=[tidl_secenek, {}])
+                    if "TIDLExecutionProvider" in oturum.get_providers():
+                        self.oturum = oturum
+                    else:
+                        neden = f"oturum açıldı ama TIDLExecutionProvider etkin değil ({oturum.get_providers()})"
+                except Exception as hata:  # noqa: BLE001  (kütüphane/yapıt hatası CPU'ya düşüşle karşılanır)
+                    neden = f"TIDL oturumu açılamadı: {type(hata).__name__}: {hata}"
+            if neden is not None:
+                if cihaz == "tidl":
+                    raise RuntimeError(f"TIDL istendi ama kullanılamıyor: {neden}")
+                print(f"UYARI: TIDL kullanılamıyor, CPU'ya düşülüyor. Neden: {neden}", file=sys.stderr, flush=True)
+                self.tidl_neden = neden
+        if self.oturum is None:
             self.oturum = ort.InferenceSession(model_yolu, sess_options=secenek,
                                                providers=["CPUExecutionProvider"])
         self.saglayicilar = self.oturum.get_providers()
@@ -163,6 +253,15 @@ class Tespitci:
         self.siniflar = {int(k): v for k, v in json.loads(ust.get("siniflar", '{"0": "tasit", "1": "insan"}')).items()}
         self.bire_cok = json.loads(ust.get("uc", '"ham6"')) == "ham6m"  # bire-çok baş: NMS gerekir
         self.cikis_adlari = [c.name for c in self.oturum.get_outputs()]
+
+    def kipi_degistir(self, kip: str):
+        """Çalışırken kip değiştirir (ör. CPU'da süre sınırı aşılacaksa 2x2 -> tam). Harita/seçici sıfırdan başlar."""
+        if kip not in KIPLER:
+            raise ValueError(f"kip {KIPLER} içinden biri olmalı: {kip}")
+        self.kip = kip
+        self.parca = 0 if kip == "tam" else 2
+        self.secici = SahneSecici() if kip == "z14" else None
+        self.boy_haritasi = BoyHaritasi() if kip == "2x2+z3" else None
 
     def calistir(self, tensor: np.ndarray):
         return self.oturum.run(self.cikis_adlari, {self.giris_adi: tensor})
@@ -331,9 +430,10 @@ def main() -> int:
     s = a.parse_args()
     yapit = s.yapitlar if s.yapitlar and Path(s.yapitlar).is_dir() else None
     t = Tespitci(s.model, yapit, s.cihaz, kip=s.kip)
-    print(f"model: {Path(s.model).name}  kip: {t.kip}  giriş: {t.gen}x{t.yuk}  sağlayıcılar: {t.saglayicilar}")
+    print(f"model: {Path(s.model).name}  kip: {t.kip}  giriş: {t.gen}x{t.yuk}  sağlayıcılar: {t.saglayicilar}  "
+          f"görüntü: {goruntu_kutuphanesi()}")
     for yol in s.goruntuler:
-        bgr = cv2.imread(yol)
+        bgr = goruntu_oku(yol)
         if bgr is None:
             print(f"okunamadı: {yol}")
             return 1

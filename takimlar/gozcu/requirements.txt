@@ -2,6 +2,8 @@
 # numpy ve onnxruntime (TIDL destekli) t3-gem-o1-edgeai paketiyle gelir; buraya YAZILMAZ, yoksa pip
 # TIDL'siz bir onnxruntime kurup hızlandırıcıyı devre dışı bırakabilir.
 #
-# [KART GELİNCE] Kartta `python3 -c "import cv2; print(cv2.__version__)"` çalışıyorsa bu dosya böyle
-# (yalnız yorum) kalır. Çalışmıyorsa aşağıdaki satırın başındaki # kaldırılır ve sürüm kartta denenir:
+# OpenCV (cv2): kart imajında hazır gelip gelmediği depodaki belgelerden doğrulanamadı. cv2 yoksa src/tespit.py
+# Pillow yedek yolunu kullanır (çıktı farkı README → Model → "OpenCV olmadan"); kurulum.sh ikisi de yoksa hata verir.
+# İkisi de yoksa aşağıdaki satırın başındaki # kaldırılır ve sürüm kartta denenir. Not: sanal ortam sistem
+# paketlerini gördüğü için bu paket kendi numpy'sini sanal ortama ikinci kez kurabilir; kartta denenmeden açılmaz.
 # opencv-python-headless==4.10.0.84

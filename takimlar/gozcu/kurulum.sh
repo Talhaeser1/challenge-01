@@ -24,12 +24,26 @@ fi
 python3 - <<'PY'
 import sys
 eksik = []
-for ad in ("numpy", "cv2", "onnxruntime"):
+for ad in ("numpy", "onnxruntime"):
     try:
         modul = __import__(ad)
         print(f"{ad} {getattr(modul, '__version__', '?')}")
     except Exception as hata:  # eksik kütüphane kurulum aşamasında görünsün
         eksik.append(f"{ad}: {hata}")
+# Görüntü okuma/küçültme: cv2 varsa o, yoksa Pillow yedek yolu (src/tespit.py). İkisi de yoksa açık hata.
+goruntu = []
+for ad, modul_adi in (("cv2", "cv2"), ("Pillow", "PIL")):
+    try:
+        modul = __import__(modul_adi)
+        goruntu.append(f"{ad} {getattr(modul, '__version__', '?')}")
+    except Exception:
+        pass
+if goruntu:
+    print("görüntü kütüphanesi:", ", ".join(goruntu), "(ilk sıradaki kullanılır)")
+    if not goruntu[0].startswith("cv2"):
+        print("UYARI: cv2 yok; Pillow yedek yolu kullanılacak (çıktı farkı README'de)", file=sys.stderr)
+else:
+    eksik.append("cv2 ya da Pillow: ikisi de yok (requirements.txt'teki açıklamaya bakın)")
 if eksik:
     print("HATA: eksik kütüphane ->", "; ".join(eksik), file=sys.stderr)
     sys.exit(1)

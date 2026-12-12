@@ -48,6 +48,7 @@ VARSAYIMLAR (hepsi kartta doğrulanmalı):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -138,8 +139,30 @@ def pencereler(w, h, n=2, o=0.2):
 # ------------------------------------------------------------------------------------------------------
 # Çıkarım
 # ------------------------------------------------------------------------------------------------------
+def yapit_uyumu(model, artifacts):
+    """src/tespit.py yapit_uyumu'nun kopyası (bu betik tek dosya çalışır). None: uyumlu; metin: neden kullanılamaz."""
+    ozet_yolu = Path(artifacts) / "model_ozeti.json"
+    if not ozet_yolu.is_file():
+        return ("yapıt klasöründe model_ozeti.json yok; yapıtın bu model için derlendiği denetlenemedi "
+                "(training/derle_tidl.py bu dosyayı yazar)")
+    try:
+        ozet = json.loads(ozet_yolu.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as hata:
+        return f"model_ozeti.json okunamadı: {hata}"
+    kabul = {ozet.get("onnx_sha256"), ozet.get("onnx_sha256_derleme_oncesi")} - {None, ""}
+    h = hashlib.sha256()
+    with open(model, "rb") as f:
+        for parca in iter(lambda: f.read(1 << 20), b""):
+            h.update(parca)
+    if h.hexdigest() not in kabul:
+        return (f"model-yapıt uyuşmazlığı: {Path(model).name} SHA256 {h.hexdigest()[:16]}..., yapıtlar "
+                f"{ozet.get('onnx_ad', '?')} için derlenmiş")
+    return None
+
+
 class Tespit:
-    """ONNX Runtime oturumu. TIDLExecutionProvider + derlenmiş yapıt varsa hızlandırıcı, yoksa CPU."""
+    """ONNX Runtime oturumu. TIDLExecutionProvider + derlenmiş ve modelle uyumlu yapıt varsa hızlandırıcı, yoksa CPU.
+    cihaz "oto"da TIDL oturumu açılamazsa nedeni stderr'e yazılır ve CPU'ya düşülür; "tidl"de hata verir."""
 
     def __init__(self, model, artifacts=None, cihaz="oto", oturum=1, ortusme=0.2):
         import onnxruntime as ort
@@ -147,29 +170,48 @@ class Tespit:
         self.ortusme = float(ortusme)
         mevcut = ort.get_available_providers()
         yapit_var = bool(artifacts) and Path(artifacts).is_dir()
-        tidl = cihaz in ("oto", "tidl") and "TIDLExecutionProvider" in mevcut and yapit_var
-        if cihaz == "tidl" and not tidl:
-            raise SystemExit(f"TIDL istendi ama olmadı. Sağlayıcılar: {mevcut}; yapıt klasörü var mı: {yapit_var}")
         self.oturumlar = []
-        for i in range(max(1, int(oturum))):
-            sec = ort.SessionOptions()
-            sec.log_severity_level = 3
-            if tidl:
-                # Seçenek adları src/tespit.py ile aynı.
-                # "core_number" (1'den başlar): edgeai-tidl-tools 11_00_06_00 osrt_python README'sinde var;
-                # iki oturumun aynı yapıtı paylaşması DOĞRULANMADI.
-                tidl_sec = {"tidl_tools_path": os.environ.get("TIDL_TOOLS_PATH", ""),
-                            "artifacts_folder": str(artifacts), "debug_level": 0}
-                if oturum > 1:
-                    tidl_sec["core_number"] = i + 1
-                o = ort.InferenceSession(str(model), sess_options=sec,
-                                         providers=["TIDLExecutionProvider", "CPUExecutionProvider"],
-                                         provider_options=[tidl_sec, {}])
+        neden = None
+        if cihaz in ("oto", "tidl"):
+            if "TIDLExecutionProvider" not in mevcut:
+                neden = f"onnxruntime'da TIDLExecutionProvider yok (sağlayıcılar: {mevcut})"
+            elif not yapit_var:
+                neden = "derlenmiş yapıt klasörü yok (--artifacts)"
             else:
+                neden = yapit_uyumu(model, artifacts)
+            if neden is None:
+                try:
+                    for i in range(max(1, int(oturum))):
+                        sec = ort.SessionOptions()
+                        sec.log_severity_level = 3
+                        # Seçenek adları src/tespit.py ile aynı.
+                        # "core_number" (1'den başlar): edgeai-tidl-tools 11_00_06_00 osrt_python README'sinde var;
+                        # iki oturumun aynı yapıtı paylaşması DOĞRULANMADI.
+                        tidl_sec = {"tidl_tools_path": os.environ.get("TIDL_TOOLS_PATH", ""),
+                                    "artifacts_folder": str(artifacts), "debug_level": 0}
+                        if oturum > 1:
+                            tidl_sec["core_number"] = i + 1
+                        o = ort.InferenceSession(str(model), sess_options=sec,
+                                                 providers=["TIDLExecutionProvider", "CPUExecutionProvider"],
+                                                 provider_options=[tidl_sec, {}])
+                        if "TIDLExecutionProvider" not in o.get_providers():
+                            raise RuntimeError(f"oturum açıldı ama TIDLExecutionProvider etkin değil ({o.get_providers()})")
+                        self.oturumlar.append(o)
+                except Exception as hata:  # noqa: BLE001  (kütüphane/yapıt hatası CPU'ya düşüşle karşılanır)
+                    neden = f"TIDL oturumu açılamadı: {type(hata).__name__}: {hata}"
+                    self.oturumlar = []
+            if neden is not None:
+                if cihaz == "tidl":
+                    raise SystemExit(f"TIDL istendi ama kullanılamıyor: {neden}")
+                print(f"UYARI: TIDL kullanılamıyor, CPU'ya düşülüyor. Neden: {neden}", file=sys.stderr, flush=True)
+        if not self.oturumlar:
+            for i in range(max(1, int(oturum))):
+                sec = ort.SessionOptions()
+                sec.log_severity_level = 3
                 if oturum > 1:
                     sec.intra_op_num_threads = max(1, (os.cpu_count() or 2) // oturum)
-                o = ort.InferenceSession(str(model), sess_options=sec, providers=["CPUExecutionProvider"])
-            self.oturumlar.append(o)
+                self.oturumlar.append(ort.InferenceSession(str(model), sess_options=sec,
+                                                           providers=["CPUExecutionProvider"]))
         o = self.oturumlar[0]
         self.saglayicilar = o.get_providers()
         self.hizlandirici = "TIDLExecutionProvider" in self.saglayicilar

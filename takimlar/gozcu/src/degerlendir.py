@@ -15,6 +15,12 @@ sonuc.json ek_metrikler notları:
   - model_ms_ort yalnız model çağrılarının kare başına toplamıdır; 2x2'de 5 çağrının toplamı. Kare başına toplam
     süre toplam_ms_ort, kare başına çıkarım sayısı cikarim_sayisi_ort alanındadır.
   - Kip sayı olarak yazılır: kip_no 0 = tam, 1 = 2x2, 2 = z14, 3 = 2x2+z3 (metin alan sonucu geçersiz kılar).
+  - Süre koruması (yalnız hızlandırıcı kullanılmıyorsa ve kip tam değilse): ilk --tahmin-kare karenin süresinden
+    toplam süre (başlangıçtan beri geçen + kalan kare x kare başına süre) tahmin edilir; --sure-esigi'ni (varsayılan
+    1440 sn = olcum/calistir.py'nin 1800 sn sınırının %80'i) aşacaksa kip "tam"a çevrilir ve değerlendirme baştan,
+    tüm karelerde tam kare ile yapılır. Yazılan alanlar: kip_no (kullanılan kip), istenen_kip_no, kip_gecisi (1/0),
+    tahmini_sure_sn (denetim yapıldıysa, istenen kip için), sure_esigi_sn (0 = koruma kapalı),
+    goruntu_kutuphanesi_no (0 = cv2, 1 = Pillow yedek yolu).
   - test-seti/kaynak.csv varsa ve "mesafe" sütunu içeriyorsa (ör. a30/a50/a70) her grup için ap50_<sınıf>_<grup>,
     kare_sayisi_<grup> ve etiket_sayisi_<sınıf>_<grup> yazılır (README'deki irtifa kırılımı tablosu bu alanlardır).
 
@@ -33,10 +39,18 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from tespit import Tespitci, cv2  # noqa: E402
+from tespit import Tespitci, goruntu_kutuphanesi, goruntu_oku  # noqa: E402
 
 UZANTILAR = (".jpg", ".jpeg", ".png")
 KIP_NO = {"tam": 0, "2x2": 1, "z14": 2, "2x2+z3": 3}  # sonuc.json ek_metrikler.kip_no
+
+
+class SureAsimiTahmini(Exception):
+    """İlk karelerden tahmin edilen toplam süre eşiği aşıyor."""
+
+    def __init__(self, tahmin: float):
+        super().__init__(f"tahmini toplam süre {tahmin:.0f} sn")
+        self.tahmin = tahmin
 
 
 def etiket_hatasi(mesaj: str):
@@ -131,7 +145,9 @@ def grup_oku(test_seti: Path) -> dict:
 
 
 def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25, en_cok: int = 300,
-                tahmin_dosyasi: Path | None = None) -> dict:
+                tahmin_dosyasi: Path | None = None, sure_denetimi: dict | None = None) -> dict:
+    """sure_denetimi: {"baslangic": time.time() değeri, "esik": sn, "kare": N}. Verilirse N. kareden sonra toplam süre
+    tahmin edilir, "tahmin" anahtarına yazılır; eşiği aşıyorsa SureAsimiTahmini yükseltilir."""
     siniflar = [s.strip() for s in (test_seti / "siniflar.txt").read_text(encoding="utf-8").splitlines() if s.strip()]
     goruntuler = sorted(p for p in (test_seti / "goruntuler").iterdir() if p.suffix.lower() in UZANTILAR)
     if not goruntuler:
@@ -140,7 +156,7 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
     if model_siniflari != siniflar:
         raise SystemExit(f"siniflar.txt ({siniflar}) modelin sınıf sırasıyla ({model_siniflari}) aynı değil")
 
-    isinma = cv2.imread(str(goruntuler[0]))
+    isinma = goruntu_oku(goruntuler[0])
     for _ in range(3):  # ilk çağrılar bellek ayırma içerir; süre ölçümüne katılmaz
         tespitci.tespit(isinma, esik=0.001, en_cok=en_cok)
     tespitci.sahne_sifirla()  # ısınma kareleri z14 haritasına sayılmasın
@@ -153,8 +169,9 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
     grup = grup_oku(test_seti)  # dosya adı -> irtifa grubu (kaynak.csv yoksa boş)
     grup_kayit = {}  # grup -> sınıf -> (puan listesi, doğru listesi, etiket sayısı)
     tahminler = []
-    for yol in goruntuler:
-        bgr = cv2.imread(str(yol))
+    dongu_bas = time.time()
+    for sira_no, yol in enumerate(goruntuler, 1):
+        bgr = goruntu_oku(yol)
         if bgr is None:
             raise SystemExit(f"görüntü okunamadı: {yol}")
         h, w = bgr.shape[:2]
@@ -177,6 +194,12 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
                 if p >= 0.05:
                     tahminler.append({"goruntu": yol.name, "sinif": siniflar[int(s)], "puan": round(float(p), 4),
                                       "kutu": [round(float(v), 1) for v in k]})
+        if sure_denetimi and sira_no == sure_denetimi["kare"] and sira_no < len(goruntuler):
+            simdi = time.time()
+            tahmin = (simdi - sure_denetimi["baslangic"]) + (simdi - dongu_bas) / sira_no * (len(goruntuler) - sira_no)
+            sure_denetimi["tahmin"] = tahmin
+            if tahmin > sure_denetimi["esik"]:
+                raise SureAsimiTahmini(tahmin)
 
     ap = []
     ek = {}
@@ -210,6 +233,7 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
     ek["giris_yukseklik"] = tespitci.yuk
     ek["parca"] = tespitci.parca
     ek["kip_no"] = KIP_NO[tespitci.kip]  # olcum/calistir.py ek_metrikler'de yalnız sayı kabul eder; metin yazılmaz
+    ek["goruntu_kutuphanesi_no"] = 0 if goruntu_kutuphanesi() == "cv2" else 1
     if tahmin_dosyasi is not None:
         tahmin_dosyasi.write_text(json.dumps(tahminler, ensure_ascii=False), encoding="utf-8")
     ort = float(np.mean(toplam))
@@ -236,6 +260,10 @@ def main() -> int:
                         "z14: sahne seçici (sabit kameranın ardışık kareleri için; bağımsız test karelerinde anlamlı değil)")
     a.add_argument("--parca", type=int, default=None,
                    help="eski seçenek (--kip verilmezse): 0 tam kare; n>=2 tam kare + n x n parça")
+    a.add_argument("--sure-esigi", type=float, default=1440.0,
+                   help="CPU'da (hızlandırıcı yokken) tahmini toplam süre bu sn'yi aşacaksa tam kare kipine geçilir; "
+                        "0 = koruma kapalı (varsayılan 1440 = 1800 sn sınırının %%80'i)")
+    a.add_argument("--tahmin-kare", type=int, default=5, help="süre tahmini kaç kareden sonra yapılır (varsayılan 5)")
     s = a.parse_args()
     yapit = str(s.yapitlar) if s.yapitlar and s.yapitlar.is_dir() else None
     baslangic = time.time()
@@ -244,7 +272,24 @@ def main() -> int:
         print("UYARI: z14 ardışık kareler için tasarlandı; test-seti/ bağımsız karelerden oluşur.", flush=True)
     print(f"model: {s.model.name}  giriş: {tespitci.gen}x{tespitci.yuk}  sağlayıcılar: {tespitci.saglayicilar}", flush=True)
     s.sonuc.parent.mkdir(parents=True, exist_ok=True)
-    sonuc = degerlendir(s.test_seti, tespitci, tahmin_dosyasi=s.sonuc.parent / "tahminler.json")
+    istenen = tespitci.kip
+    denetim = None
+    if s.sure_esigi > 0 and not tespitci.hizlandirici and tespitci.kip != "tam" and s.tahmin_kare > 0:
+        denetim = {"baslangic": baslangic, "esik": s.sure_esigi, "kare": s.tahmin_kare}
+    tahmin_dosyasi = s.sonuc.parent / "tahminler.json"
+    try:
+        sonuc = degerlendir(s.test_seti, tespitci, tahmin_dosyasi=tahmin_dosyasi, sure_denetimi=denetim)
+    except SureAsimiTahmini as asim:
+        print(f"UYARI: hızlandırıcı yok; {istenen} kipiyle tahmini toplam süre {asim.tahmin:.0f} sn > eşik "
+              f"{s.sure_esigi:.0f} sn. Tam kare kipine geçildi, değerlendirme baştan yapılıyor.", file=sys.stderr, flush=True)
+        tespitci.kipi_degistir("tam")
+        sonuc = degerlendir(s.test_seti, tespitci, tahmin_dosyasi=tahmin_dosyasi)
+    ek = sonuc["ek_metrikler"]
+    ek["istenen_kip_no"] = KIP_NO[istenen]
+    ek["kip_gecisi"] = 0 if tespitci.kip == istenen else 1
+    if denetim is not None and "tahmin" in denetim:
+        ek["tahmini_sure_sn"] = round(float(denetim["tahmin"]), 1)
+    ek["sure_esigi_sn"] = float(s.sure_esigi)
     s.sonuc.write_text(json.dumps(sonuc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(sonuc, ensure_ascii=False, indent=2))
     print(f"toplam süre: {time.time() - baslangic:.1f} sn")

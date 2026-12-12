@@ -9,7 +9,9 @@ NEREDE ÇALIŞIR: x86-64 Linux (Ubuntu 22.04, Python 3.10). Kartta ve Windows'ta
 Kullanım:
     python3 training/derle_tidl.py --model model/model.onnx --kalibrasyon KLASOR --cikti model/yapitlar
 
-Çıktı: model/yapitlar/ altında TIDL yapıtları (*_tidl_net.bin, *_tidl_io_*.bin, allowedNode.txt ...).
+Çıktı: model/yapitlar/ altında TIDL yapıtları (*_tidl_net.bin, *_tidl_io_*.bin, allowedNode.txt ...) ve
+model_ozeti.json (derlenen ONNX'in adı ve SHA256'sı). src/tespit.py yapıtları kullanmadan önce bu özeti model dosyasıyla
+karşılaştırır; tutmazsa CIHAZ=oto'da CPU'ya düşer, CIHAZ=tidl'de hata verir.
 Betik ayrıca kaç düğümün hızlandırıcıya, kaçının CPU'ya verildiğini yazar; bu bilgi README'deki
 "Hızlandırıcıda / CPU'da çalışan kısım" satırına aktarılır.
 
@@ -19,6 +21,7 @@ test etmek için değil); test-seti/ görüntüleri kalibrasyonda KULLANILMAZ.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import sys
@@ -29,7 +32,7 @@ import onnx
 import onnxruntime as rt
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from tespit import cv2, harf_kutusu, tensore  # noqa: E402
+from tespit import OZET_ADI, dosya_sha256, goruntu_oku, harf_kutusu, tensore  # noqa: E402
 
 UZANTILAR = (".jpg", ".jpeg", ".png")
 
@@ -83,6 +86,7 @@ def main() -> int:
     s.cikti.mkdir(parents=True)
 
     model = onnx.load(str(s.model))
+    sha_once = dosya_sha256(s.model)
     onnx.shape_inference.infer_shapes_path(str(s.model), str(s.model))  # TIDL şekil bilgisini ister
     giris = model.graph.input[0]
     yuk = giris.type.tensor_type.shape.dim[2].dim_value
@@ -95,10 +99,14 @@ def main() -> int:
         provider_options=[secenekler(s.cikti, len(goruntuler), s.tur, s.bit, s.urun_yazilimi, s.yasakli), {}])
     ad = oturum.get_inputs()[0].name
     for i, yol in enumerate(goruntuler, 1):
-        tensor = tensore(harf_kutusu(cv2.imread(str(yol)), yuk, gen)[0])
+        tensor = tensore(harf_kutusu(goruntu_oku(yol), yuk, gen)[0])
         oturum.run(None, {ad: tensor})
         print(f"kalibrasyon {i}/{len(goruntuler)}: {yol.name}", flush=True)
     del oturum  # yapıtlar oturum kapanınca diske yazılır
+    # Şekil çıkarımı model dosyasını yerinde yeniden yazar; iki özet de kabul edilir (anlamca aynı model).
+    ozet = {"onnx_ad": s.model.name, "onnx_sha256": dosya_sha256(s.model), "onnx_sha256_derleme_oncesi": sha_once,
+            "tensor_bits": s.bit, "c7x_firmware_version": s.urun_yazilimi}
+    (s.cikti / OZET_ADI).write_text(json.dumps(ozet, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     toplam = sum(1 for d in model.graph.node if d.op_type != "Constant")
     izinli = s.cikti / "allowedNode.txt"

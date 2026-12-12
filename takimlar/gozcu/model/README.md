@@ -4,7 +4,10 @@
   Çıkışlar: `kutu8, sinif8, kutu16, sinif16, kutu32, sinif32` (ham özellik haritaları; kutu çözme
   `src/tespit.py` içinde). Sınıf adları, adımlar ve giriş boyutu dosyanın üst verisinde yazılıdır.
 - `yapitlar/` — yeni model x86-64 Linux bilgisayarda (`training/derle_tidl.py`) derlenince buraya konacak (şu an yok;
-  TIDL derleyicisi kartta çalışmaz). Eski modelin derlemesi: `eski/yapitlar_gunduz/`.
+  TIDL derleyicisi kartta çalışmaz). Eski modelin derlemesi: `eski/yapitlar_gunduz/`. Derleme betiği yapıtların
+  yanına `model_ozeti.json` (derlenen ONNX'in adı ve SHA256'sı) yazar. `src/tespit.py` ve `src/canli_3280.py` bu özeti
+  `model.onnx` ile karşılaştırır: özet yoksa ya da tutmazsa `CIHAZ=oto`'da uyarı yazıp CPU'da çalışır, `CIHAZ=tidl`'de
+  hata verir (başka bir model için derlenmiş yapıtla sessizce yanlış sonuç üretilmesin diye).
   Eski derleme bilgisayarda yapılmıştır; kart üstünde çalıştırma kart gelince doğrulanacak. Klasör
   silinirse `degerlendir.sh` modeli CPU'da çalıştırır ve `sonuc.json`'a `hizlandirici_kullanildi: 0` yazar.
 
@@ -44,10 +47,9 @@ sınıfa eşlendi.
 | TEKNOFEST 2026 örnek videosu (takımın kendi etiketi) | 1.938 (969; her kare 2 kez) | 2.215 | Takım beyanıyla kullanılıyor; lisans metni doğrulanmadı |
 | **Toplam** | **24.840** | **23.994** | 48.834 satır, 46.857 tekil görüntü |
 
-- Kutu sayısı: 46.857 tekil görüntüde 141.783 insan kutusu (aynı listeyle yapılan zor örnek taramasının kaydından).
-  Taşıt kutularının toplamı ve kaynak bazında kutu sayıları bu kopyada yok; etiket dosyaları ev bilgisayarında, burada
-  **doğrulanmadı**.
-- Bölme: eğitim bu liste; doğrulama ayrı bir liste (`karma5_dogrulama`). Doğrulama listesinin boyutu bu kopyada yok.
+- Kutu sayısı: 46.857 tekil görüntüde 141.783 insan ve 290.314 taşıt kutusu (aynı listeyle yapılan zor örnek
+  taramasının kare bazında kaydından; her tekil görüntü bir kez sayıldı, tekrar satırları sayılmadı).
+- Bölme: eğitim bu liste; doğrulama ayrı bir liste (`karma5_dogrulama`).
   Jüri test setinin 25 NOMAD kişisi eğitim listesinde yok (liste 12 Aralık'ta tarandı); Tulpar satırlarının hepsi
   `tulpar_train` klasöründen. TEKNOFEST 2026 örnek videosunun 969 karesi eğitimde olduğu için bu video bağımsız test
   sayılmaz.
