@@ -17,8 +17,8 @@
 # İsteğe bağlı değişken: CIHAZ=oto|tidl|cpu (varsayılan oto). "tidl" verilirse hızlandırıcı
 # kullanılamadığında betik hata ile durur; "cpu" yalnız CPU karşılaştırması içindir.
 # SURE_ESIGI=sn (varsayılan 1440; 0 = kapalı), TAHMIN_KARE=N (varsayılan 5): hızlandırıcı yokken ilk N karenin
-# süresinden toplam süre tahmin edilir; eşiği aşacaksa tam kare kipine geçilip baştan ölçülür
-# (ek_metrikler.kip_no, istenen_kip_no, kip_gecisi, tahmini_sure_sn).
+# süresinden toplam süre tahmin edilir; eşiği aşacaksa baştan kademeli ölçülür: önce tüm karelerde tam kare, sonra kalan
+# süreyle karelere 2x2 parçaları eklenir (ek_metrikler.kip_no, istenen_kip_no, kip_gecisi, parca_eklenen_kare, tahmini_sure_sn).
 # KIP=tam|2x2|z14 (varsayılan 2x2): 2x2 = tam kare + 2x2 örtüşen parça (5 çıkarım, uzak küçük insanlar için);
 # tam = yalnız tam kare (1 çıkarım); z14 = sahne seçici (sabit kameranın ardışık kareleri için; bu test setinde anlamlı değil;
 # denendi, tutmadı; önerilmez). 2x2+z3 bu betikte seçilemez: boy haritası aynı sabit kameranın ardışık karelerini ister,

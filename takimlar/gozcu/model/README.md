@@ -53,7 +53,11 @@ sınıfa eşlendi.
 - Bölme: eğitim bu liste; doğrulama ayrı bir liste (`karma5_dogrulama`): **582 kare** (22'si etiketsiz arka plan),
   iki sınıf toplamı **20.291 kutu** (Ultralytics val günlüğü, 12 Aralık ara ölçümü; sınıf bazında kutu sayısı bu
   günlükte yok). Aynı ölçümde teslim ağırlığı mAP50 0,685, mAP50-95 0,378 verdi (eğitim kaydındaki 0,686 / 0,376
-  ile aynı liste, ayrı koşu).
+  ile aynı liste, ayrı koşu). Sınıf bazında (aynı koşu, 12 Aralık 23:48): **taşıt AP50 0,779**, insan AP50 0,591.
+  Etiket dosyalarından sayım (model ekibi, ev bilgisayarı): 12.158 taşıt + 8.134 insan = 20.292 kutu (val günlüğündeki
+  20.291 ile 1 fark; nedeni doğrulanmadı). Liste kaynakları: VisDrone gündüz 324, TEKNOFEST 2026 örnek videosu 172,
+  NOMAD 86 kare; Tulpar karesi yok. Bu liste en iyi tur seçiminde kullanıldığı için bağımsız test değildir.
+  Ayrıntı: `docs/egitim_manifestosu.md`.
   Jüri test setinin 25 NOMAD kişisi eğitim listesinde yok (liste 12 Aralık'ta tarandı); Tulpar satırlarının hepsi
   `tulpar_train` klasöründen. TEKNOFEST 2026 örnek videosunun 969 karesi eğitimde olduğu için bu video bağımsız test
   sayılmaz.
@@ -98,11 +102,15 @@ yok) karma5 son ağırlığıyla aynı ayarlarla ölçüldü (Ultralytics val ve
 
 Karma doğrulama listesinde küçük bir artış, hedef çözünürlükteki (3280, 2×2) insan AP50'de ise düşüş görüldü. Kartın
 senaryosu 3280 + 2×2 olduğu için teslim modeli **karma5 kaldı**. GA hesaplanmadı; tek ara ağırlık, tek ölçüm.
-Not (13 Aralık sızıntı denetimi, algoritma ekibinin ön kayıt notu EK v9.16b): Tulpar doğrulama bölümü sabit kamera değil,
-hareketli drone görüntüsüdür ve karma5'in en iyi tur seçiminde kullanılan doğrulama listesi bu bölümün 4.132 tam karesinin
-tamamını (ve 16.528 parçasını) içerir. Bu set karma5'in seçiminde kullanıldığı için bu karşılaştırma karma5 lehine
-yanlıdır; bağımsız hakemlerde yeniden ölçülüyor. (Bu liste ile yukarıdaki 582 karelik `karma5_dogrulama` ölçümünün ilişkisi
-bu depoda doğrulanmadı; liste dosyaları ev bilgisayarında.)
+Not (13 Aralık sızıntı denetimi): Tulpar doğrulama bölümü sabit kamera değil, hareketli drone görüntüsüdür. Bu bölümün
+4.132 tam karesi ve 16.528 parçası ayrı bir listededir (`karma5_dogrulama_tulpar`, 20.660 satır); karma5 eğitim listesinde
+bu bölümden kare ya da klip yoktur (0 eşleşme). **Düzeltme:** önceki sürümdeki "bu set karma5'in en iyi tur seçiminde
+kullanıldı, karşılaştırma karma5 lehine yanlıdır" notu yanlıştı. Model ekibinin eğitim kaydı okumasına göre karma5'in
+en iyi turu 582 karelik `karma5_dogrulama` ile seçildi (`args.yaml` → `karma5_K1.yaml`, `val: karma5_dogrulama.txt`);
+4.132 karelik liste seçimde kullanılmadı, yalnız sonradan ayrıca ölçüldü. Bununla tutarlı olarak eğitim kaydındaki en
+iyi doğrulama mAP50'si (0,686) 582 karelik listenin ayrı ölçümüyle (0,685) örtüşür, Tulpar listesininkiyle (2×2 0,803,
+tam kare 0,746) örtüşmez. Eğitim kaydının kendisi ev bilgisayarında; bu depodan doğrulanamaz. Bu bölümün karelerinin
+bir kısmının (2.066) daha önceki karma4 eğitiminde bulunduğu iddiası doğrulanmadı.
 
 ### TIDL yapıtları eski modele aittir
 

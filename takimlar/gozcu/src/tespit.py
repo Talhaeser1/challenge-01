@@ -236,6 +236,8 @@ class Tespitci:
         self._pencere_sure = [0.0, 0.0, 0.0]  # parçalı kiplerde pencere başına ön işleme / model / çözme (sn)
         self.secici = SahneSecici() if kip == "z14" else None
         self.boy_haritasi = BoyHaritasi() if kip == "2x2+z3" else None
+        self.ham_sakla = False  # True: tam kip, son karenin bastırma öncesi adaylarını son_ham'a yazar (parca_ekle için)
+        self.son_ham = None
 
         if cihaz not in ("oto", "tidl", "cpu"):
             raise ValueError(f"cihaz oto, tidl ya da cpu olmalı: {cihaz}")
@@ -365,16 +367,27 @@ class Tespitci:
             kutular[:, [1, 3]] = np.clip(kutular[:, [1, 3]], 0, h)
         return kutular, puanlar, siniflar
 
-    def _parcali_tespit(self, bgr, esik, en_cok, on_sinir, iou_esigi=0.5, kenar=2.0):
-        """Tam kare + n x n parça; parça kenarına değen (kesilmiş) kutular atılır, kalanlar NMS ile birleşir."""
+    def _parcali_tespit(self, bgr, esik, en_cok, on_sinir, iou_esigi=0.5, kenar=2.0, tam=None):
+        """Tam kare + n x n parça; parça kenarına değen (kesilmiş) kutular atılır, kalanlar NMS ile birleşir.
+        tam verilirse tam kare yeniden çalıştırılmaz, bu adaylar kullanılır (parca_ekle)."""
         t0 = time.perf_counter()
         self._pencere_sure = [0.0, 0.0, 0.0]
         h, w = bgr.shape[:2]
-        parcalar = [self._tek_pencere(bgr, esik)]
+        parcalar = [self._tek_pencere(bgr, esik) if tam is None else tam]
         for x0, y0, x1, y1 in self._parca_pencereleri(w, h):
             parcalar.append(self._parca_tespit(bgr, x0, y0, x1, y1, esik, kenar))
         kutular, puanlar, siniflar = self._birlestir(parcalar, w, h, en_cok, on_sinir, iou_esigi)
         return kutular, puanlar, siniflar, self._sure_sozlugu(t0, len(parcalar))
+
+    def parca_ekle(self, bgr, tam_ham, esik: float, en_cok: int = 300, n: int = 2, on_sinir: int = 3000):
+        """Tam kipte ham_sakla=True ile alınmış adaylara (son_ham) n x n parçayı ekler: n*n çıkarım. Sonuç, aynı
+        karede 2x2 kipinin tespit() çıktısıyla aynıdır (degerlendir.py'nin kademeli süre koruması bunu kullanır)."""
+        onceki = self.parca
+        self.parca = n
+        try:
+            return self._parcali_tespit(bgr, esik, en_cok, max(on_sinir, 3000), tam=tam_ham)
+        finally:
+            self.parca = onceki
 
     def sahne_sifirla(self):
         """Z14 / 2x2+z3 kipinde boy haritasını siler (kamera oynadıysa ya da sahne değiştiyse çağrılır)."""
@@ -432,6 +445,12 @@ class Tespitci:
         ciktilar = self.calistir(tensor)
         t2 = time.perf_counter()
         kutular, puanlar, siniflar = coz(ciktilar, self.adimlar, esik)
+        if self.ham_sakla:  # _tek_pencere ile aynı işlem: özgün piksele çevrilmiş, kırpılmamış adaylar
+            hk = kutular.copy()
+            if len(hk):
+                hk[:, [0, 2]] = (hk[:, [0, 2]] - sol) / oran
+                hk[:, [1, 3]] = (hk[:, [1, 3]] - ust) / oran
+            self.son_ham = (hk, puanlar.copy(), siniflar.copy())
         if self.bire_cok:
             if len(puanlar) > on_sinir:  # bastırmadan önce en yüksek puanlı adaylarla sınırla (CPU süresi için)
                 ilk = np.argpartition(-puanlar, on_sinir)[:on_sinir]

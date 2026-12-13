@@ -31,7 +31,7 @@ kutuları YOLO biçimine çevrildi; NOMAD'ın tek sınıfı (kişi) bizim `insan
 ## Sınırlama
 
 Set yalnız `insan` sınıfı içerir; `tasit` için AP bu sette ölçülmez (etiket sayısı 0).
-Taşıt AP'si bu depoda ölçülmüş olarak verilmez; `degerlendir.sh` etiketi olmayan sınıf için `ap50_tasit` alanını
+Taşıt AP'si bu sette ölçülemez (doğrulama listesindeki taşıt AP50'si: `model/README.md`); `degerlendir.sh` etiketi olmayan sınıf için `ap50_tasit` alanını
 `sonuc.json`'a yazmaz (yalnız `etiket_sayisi_tasit: 0`).
 
 **Senaryo dışı.** Bu set drone görüntüsüdür (30–70 m irtifa) ve 1920×1080'e küçültülmüştür. Hedef senaryomuz ise
