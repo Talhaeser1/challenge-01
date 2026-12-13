@@ -18,7 +18,7 @@ Kullanılan dosyalar (hepsi depoda):
 | `src/sahne_secici.py` | Z14 sahne seçici (yalnız numpy) |
 | `src/boy_haritasi.py` | Z3 boy haritası (`--kip 2x2+z3`; yalnız numpy) |
 | `degerlendir.sh` | Test seti üzerinde mAP@0.5, fps, gecikme |
-| `model/model.onnx` | Teslim modeli (karma5). **Henüz derlenmedi.** |
+| `model/model.onnx` | Teslim modeli (karma5). 8 bit TIDL yapıtı depoda yok: x86 benzetimindeki doğruluk kaybı çözülene kadar CPU yolu kullanılır (README, "TIDL 8 bit derleme" satırı). |
 | `model/eski/yapitlar_gunduz/` | ESKİ modelin (`model/eski/gunduz1280_es_oku.onnx`) TIDL yapıtları; yeni model için kullanılamaz. `model/yapitlar/` yeni model derlenince oluşur |
 
 ## Adım 1 — İmaj ve ilk açılış
@@ -89,7 +89,7 @@ Beklenen: tek alt çizge, düğümlerin tamamı C7x'te (eski modelde 360/360). D
 |---|---|
 | Yap | Aynı test setinde iki koşu: `CIHAZ=cpu ./degerlendir.sh` (float, CPU) ve `CIHAZ=tidl ./degerlendir.sh` (8 bit, hızlandırıcı). İkisi de varsayılan `KIP=2x2` ile; tek çıkarım karşılaştırması için `KIP=tam`. |
 | Bak | `sonuc.json`: `metrik_degeri`, `ek_metrikler.ap50_insan`, `duyarlilik_esik025`, `hizlandirici_kullanildi`. |
-| Beklenen | Bilgisayardaki 8 bit benzetimde (30 kare) mAP@0.5 0,663 → 0,610 düştü; kartta farklı çıkabilir. Kartta ölçülmeden sayı söylenmez. |
+| Beklenen | karma5 için x86 8 bit benzetimde (jüri setinin 30 karesi, tam kare, insan AP50) 0,282 → 0,153 düştü (eski model, başka ölçütle: 0,663 → 0,610); kartta farklı çıkabilir. Kartta ölçülmeden sayı söylenmez. |
 | Karar | Kayıp büyükse: tüm ağı 16 bit yeniden derleme (`derle_tidl.py --bit 16`; hız bedeli; katman bazlı 16 bit seçeneği betikte yok) ya da çalışma eşiğini düşürme (kesinlik bedeli). Ölçülen sayı README'ye yazılır. |
 | Dikkat | Test seti 1920x1080'dir; 2x2 hücreler burada büyütülür. Bu adımda yalnız float ↔ 8 bit **farkına** bakılır. |
 

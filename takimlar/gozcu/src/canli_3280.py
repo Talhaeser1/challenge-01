@@ -352,7 +352,7 @@ class Tespit:
             t0 = time.perf_counter()
             puanlar = self.boy_haritasi.kare(kutular, puanlar, siniflar, w, h)
             if esik > ic_esik:
-                m = puanlar >= esik
+                m = (puanlar >= esik) | (np.asarray(siniflar) != 1)  # Z3 yalnız insanı yeniden puanlar; taşıt ic_esik'te (0,379^(1/0,7) = 0,25) kalır
                 kutular, puanlar, siniflar = kutular[m], puanlar[m], siniflar[m]
             t = (time.perf_counter() - t0) * 1e3
             sure["son_isleme_ms"] += t
