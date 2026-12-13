@@ -51,7 +51,7 @@ bellek dolu haritada 223 kB, tepe 423 kB (tracemalloc). Kartın A53 çekirdekler
   sıralanmasından gelir.
 - (b): konumu karıştırılmış harita ve eğimsiz sabit boy, kazancın MOT'ta yaklaşık %80'ini, ayar videosunda tamamını veriyor;
   Z3 − (b) iki veride de anlamlı değil. Yani kazancın çoğu perspektif eğiminden (satıra bağlı boy) değil, "bu sahnedeki tipik
-  insan boyu" bilgisinden geliyor. Bu yüzden Z3'ü README'de "sahneye uyarlanan boy önseli" diye adlandırıyoruz.
+  insan boyu" bilgisinden geliyor. Bu yüzden Z3'ü README'de "sahne boy önseli" diye adlandırıyoruz (küçültme koşulundaki ölçüm: `docs/z3_kucultme.md`).
 - (c), (d): harita 10–25 karede doluyor; ilk 10 karede dondurmak kazancı koruyor. Sürekli güncellemenin ek katkısı görülmedi.
 - (e): ayar videosunda kazanç 16–32 px insanda; 32 px üstünde yok. MOT'ta kişilerin neredeyse hepsi 32 px üstünde.
 - Sınır: kendi videomuz Z3'ün ayar videosudur (bağımsız değil); MOT sahneleri model girişinde büyütülür (kart senaryosu

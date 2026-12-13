@@ -69,6 +69,7 @@ from sahne_secici import SahneSecici  # noqa: E402  (Z14, yalnız numpy)
 from boy_haritasi import BoyHaritasi  # noqa: E402  (Z3, yalnız numpy)
 
 KOK = Path(__file__).resolve().parent.parent  # takım klasörü
+Z3_CIKIS_ESIGI = 0.25 ** 0.7  # --kip 2x2+z3 varsayılan çıkış eşiği (≈ 0,379; AP ölçümünü etkilemez)
 
 DOLGU = 114
 RENK = {0: (0, 200, 255), 1: (80, 255, 80)}  # taşıt: turuncu, insan: yeşil (BGR)
@@ -790,6 +791,9 @@ class Olcum:
 
 def akis(s):
     """Üreteç: her işlenen kare için bir sözlük verir. demo_kaydet.py de bunu kullanır."""
+    if s.esik is None:  # Z3 açıkken önsele uyan kutunun kararı 2x2 @0,25 ile aynı kalsın: p >= 0,25 <=> p^0,7 >= 0,25^0,7
+        s.esik = Z3_CIKIS_ESIGI if s.mod == "2x2+z3" else 0.25
+    print(f"çıkış eşiği: {s.esik:.3f}", flush=True)
     tes = Tespit(s.model, s.artifacts, s.cihaz, s.oturum, s.ortusme)
     yer = "HIZLANDIRICI (TIDL)" if tes.hizlandirici else "CPU"
     print(f"model: {s.model}\n  ağırlık: {tes.kaynak_agirlik}  uç: {tes.uc}  giriş: {tes.gen}x{tes.yuk} {tes.giris_bicimi}"
@@ -871,7 +875,8 @@ def arguman_ayristirici():
                         "2x2+z3: 2x2 + boy haritası, 5 çıkarım (sabit kamera; kamera oynarsa yeniden başlat)")
     a.add_argument("--kaydet", default=None, help="çizilmiş görüntüyü mp4 olarak yaz (var olanın üzerine yazmaz)")
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
-    a.add_argument("--esik", type=float, default=0.25)
+    a.add_argument("--esik", type=float, default=None,
+                   help="çıkış (gösterim) eşiği; verilmezse 0,25, --kip 2x2+z3'te 0,25^0,7 ≈ 0,379 (docs/z3_kucultme.md, çalışma noktası)")
     a.add_argument("--ortusme", type=float, default=0.2, help="2x2 hücre örtüşmesi (ölçümlerde 0,2 kullanıldı)")
     a.add_argument("--oturum", type=int, default=1, help="2: iki oturum, core_number 1 ve 2 (DOĞRULANMADI)")
     a.add_argument("--genislik", type=int, default=0, help="kamera/boru kare genişliği (imx219-*: varsayılan 3280)")

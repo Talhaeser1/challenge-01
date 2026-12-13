@@ -464,8 +464,11 @@ def main() -> int:
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
     a.add_argument("--kip", choices=KIPLER, default="2x2", help="tam: 1 çıkarım; 2x2: 5 çıkarım (varsayılan); z14: sahne seçici (denendi, tutmadı; önerilmez); "
                    "2x2+z3: 2x2 + boy haritası (ardışık kareler)")
-    a.add_argument("--esik", type=float, default=0.25)
+    a.add_argument("--esik", type=float, default=None,
+                   help="çıkış eşiği; verilmezse 0,25, --kip 2x2+z3'te 0,25^0,7 ≈ 0,379 (docs/z3_kucultme.md, çalışma noktası)")
     s = a.parse_args()
+    if s.esik is None:  # Z3 açıkken önsele uyan kutunun kararı 2x2 @0,25 ile aynı: p >= 0,25 <=> p^0,7 >= 0,25^0,7
+        s.esik = 0.25 ** 0.7 if s.kip == "2x2+z3" else 0.25
     yapit = s.yapitlar if s.yapitlar and Path(s.yapitlar).is_dir() else None
     t = Tespitci(s.model, yapit, s.cihaz, kip=s.kip)
     print(f"model: {Path(s.model).name}  kip: {t.kip}  giriş: {t.gen}x{t.yuk}  sağlayıcılar: {t.saglayicilar}  "
