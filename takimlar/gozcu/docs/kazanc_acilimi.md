@@ -58,3 +58,21 @@ Bütçeli parça seçicide (EK v9.22) bütçe çıkarım sayısıyla simüle edi
 | Ayar setinde dosya sırası − rastgele ortalaması | +0,017. Dosya sırasının şanslı denk gelmesiyle açıklanabilir. |
 
 Ayar setinde her bütçede en iyi parça düzeyi seçici, en iyi kare düzeyi seçiciyi geçti.
+
+- **Güven kalibrasyonu (EK v9.24a)** — Aktör bazlı 5 katlı çapraz doğrulamada AP50 farkı (kalibre − 2×2, %95 GA) NOMAD jüri dışı 603 karede −0,058 [−0,081, −0,032], görülmemiş 99 karede −0,043 [−0,085, +0,004] (eğitim 1280 px, NOMAD 1920×1080 px, tam ×0,667, parça ×1,200). Jüri koşusu yapılmadı.
+- **P3 bire-çok baş (EK v9.25a)** — HYB_ekle − BASE AP50 farkı (%95 GA) NOMAD jüri dışı 603 karede −0,002 [−0,010, +0,005], görülmemiş 99 karede +0,008 [−0,003, +0,024] (eğitim 1280 px, NOMAD 1920×1080 px, tam ×0,667, parça ×1,200). 603 karede ≤16 px insanlarda duyarlılık 0,016 artarken YA/kare de 0,184 arttı. Jüri koşusu yapılmadı.
+
+## Yalnız parça kipi (tam kare yok, 4 çıkarım)
+
+İnsan sınıfı (eğitim 1280 px, NOMAD 1920×1080 px, tam ×0,667, parça ×1,200). PARCA yalnızca dört parçayı işler. BIRLESIK bunlara tam kareyi ekler (5 çıkarım).
+
+| Veri | Kol | AP50 | Duyarlılık @0,250 | YA/kare @0,250 | ΔAP50 (PARCA − BIRLESIK) |
+|---|---|---:|---:|---:|---:|
+| NOMAD jüri dışı 603 | PARCA | 0,592 | 0,583 | 0,224 | −0,019 |
+| NOMAD jüri dışı 603 | BIRLESIK | 0,611 | 0,620 | 0,333 | — |
+| Görülmemiş 99 | PARCA | 0,372 | 0,323 | 0,141 | −0,008 |
+| Görülmemiş 99 | BIRLESIK | 0,380 | 0,354 | 0,182 | — |
+| Jüri 100 | PARCA | 0,457 | 0,447 | 0,350 | −0,005 |
+| Jüri 100 | BIRLESIK | 0,462 | 0,456 | 0,540 | — |
+
+AP50 farkları, kaynak tabloların dört ondalıklı değerlerinden yuvarlama öncesinde hesaplandı. Bu farklar için güven aralığı hesaplanmadı.

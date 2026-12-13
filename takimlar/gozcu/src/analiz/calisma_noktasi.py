@@ -1,9 +1,9 @@
-"""Z3 sahne boy önseli: çalışma noktası, tek deneme (ön kayıt EK v9.20; ayrıntı docs/z3_kucultme.md → Çalışma noktası).
+"""Z3 sahne boy önseli için farklı eşikli tek deneme (EK v9.20).
 
-Öneri: Z3 açıkken çıkış eşiği t_Z3 = 0,25^0,7 (≈ 0,379). Boy önseline uyan kutuda p' = p^0,7 olduğu için p >= 0,25 ile
-p' >= 0,379 aynı karardır: uyan kutuların kararı 2x2 @0,25 ile aynı kalır; önsele aykırı kutular (puan yarıya iner) düşer,
-nötr kutular biraz zorlaşır. Karşılaştırma: 2x2 @0,25 ile Z3 @0,379 (kesinlik, duyarlılık, yanlış alarm/kare); küme
-bootstrap 2000 tekrar (default_rng(0)) %95 GA. Tek koşu; başka eşik denenmedi.
+2x2 @0,250 ile Z3 @0,379 karşılaştırılır (kesinlik, duyarlılık ve yanlış alarm/kare).
+Hem eşik hem yöntem değiştiği için bu deney Z3 etkisini tek başına ölçmez.
+Aynı eşikteki sonuçlar için docs/z3_kucultme.md, EK v9.23a bölümüne bakın.
+Küme bootstrap 2000 tekrar (default_rng(0)), %95 GA.
 
 Girdiler z3_kucultme_olc.py ile aynıdır (önbellek ve etiketler depoda yok).
 Kullanım (takım klasöründe):

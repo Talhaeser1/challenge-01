@@ -72,7 +72,7 @@ Kart günü adımları (kamera modu, derleme, ölçüm, demo): `docs/kart_gunu.m
 |---|---|---:|---|
 | `2x2` (**varsayılan**) | tam kare + %20 örtüşen 2×2 parça | 5 | her zaman; jüri test seti |
 | `tam` | yalnız tam kare | 1 | hız gerektiğinde |
-| `2x2+z3` | 2x2 + Z3 sahne boy önseli (kodda boy haritası; insan puanı düzeltme, `src/boy_haritasi.py`; varsayılan çıkış eşiği 0,25^0,7 ≈ 0,38) | 5 | sabit kamera, ardışık kareler (`tespit.py`, `canli_3280.py`) |
+| `2x2+z3` | 2x2 + Z3 sahne boy önseli (kodda boy haritası; insan puanı düzeltme, `src/boy_haritasi.py`; insan için varsayılan çıkış eşiği 0,25^0,7 ≈ 0,379, EK v9.23a) | 5 | sabit kamera, ardışık kareler (`tespit.py`, `canli_3280.py`) |
 | `z14` | tam kare + sahne seçicinin gerekli gördüğü parçalar (`src/sahne_secici.py`) | 1–5 | denendi, geçerli ölçümde tutmadı; önerilmez (Sonuçlar → Denedik, tutmadı) |
 
 Kartın CSI kamerası için `src/canli_3280.py`, USB kamera için `src/canli.py` kullanılır. `2x2+z3` ve `z14` kiplerinde kamera yer değiştirirse betik yeniden başlatılmalıdır (öğrenilen harita o sahneye aittir).
@@ -229,9 +229,9 @@ Betimleyici, ön kayıtlı (EK v9.19) ölçüm; MOT beş dizisi kartın ölçekl
 - En küçük insanlarda (ortanca 16 px) kazanç **yok**: +0,001 [−0,007, +0,004].
 - Kazanç sabit ortanca boydan ayrışmıyor (Z3 − sabit: +0,008 [−0,004, +0,034] ve +0,000 [−0,005, +0,004]); konum haritasının ek katkısı gösterilemedi.
 - Dondurulmuş doğrusal + Gauss kolu (Lee 2016 tarzı, etiketsiz uyarlama) zarar veriyor: −0,059 (16 px) / −0,075 (kendi videomuz), 0/5. Z3'ün çevrim içi güncellemesi ve yumuşak puanlaması bundan ayrışıyor.
-- 0,25 eşiğinde duyarlılık artar, kesinlik düşer (Z3 uyumlu puanları yükseltir); sabit yanlış alarmda (1,0/kare) duyarlılık +0,025 (kart oranı) / +0,030 (kendi videomuz).
+- 0,250 eşiğinde Z3 duyarlılığı artırır, kesinliği düşürür. Eğitim 1280 px. MOT K1 (özgün 1920×1080 px ızgara, tam ×0,390, parça ×0,702 (kart oranı)) · MOT K2 (tam kare girişinde ortanca insan boyu 16 px) · Kendi sabit kamera videomuz (3280×1845 px, tam ×0,390, parça ×0,702). Kollar ayrı eşiklerle 1,000 YA/kareye getirildiğinde Z3 − 2×2 duyarlılık farkı sırasıyla +0,025 / +0,002 / +0,030.
 
-**Çalışma noktası** (ön kayıtlı tek deneme, EK v9.20): Z3 açıkken çıkış eşiği 0,25 yerine 0,25^0,7 ≈ 0,38 kullanılır; böylece önsele uyan kutuların kararı 2×2 @0,25 ile aynı kalır, önsele aykırı kutular elenir. Bu eşikte yanlış alarm/kare açık dizilerde (kart oranı) 2,11 → 1,60, kendi 3280 videomuzda 2,85 → 2,08 iner; kesinlik +0,038 / +0,055 artar, duyarlılık kaybı 0,002–0,017'dir. `src/tespit.py` ve `src/canli_3280.py` `--kip 2x2+z3`'te `--esik` verilmezse bu eşiği kullanır; yalnız çıktı/gösterim eşiğidir, AP ölçümünü (`degerlendir.py`, tüm puanlar) etkilemez.
+**Eşik denetimi (EK v9.23a)** — Yanlış alarmdaki düşüş eşiğin yükseltilmesinden kaynaklanıyor. Aynı eşikte Z3 hem duyarlılığı hem de yanlış alarm sayısını artırıyor, kesinliği düşürüyor. B, Z3 kapalı 2×2 kipidir. Eğitim 1280 px. MOT K1 (özgün 1920×1080 px ızgara, tam ×0,390, parça ×0,702 (kart oranı)) · MOT K2 (tam kare girişinde ortanca insan boyu 16 px) · Kendi sabit kamera videomuz (3280×1845 px, tam ×0,390, parça ×0,702). MOT K1, MOT K2 ve kendi videomuz sırasıyla ele alındığında, yalnızca B eşiğini 0,250’den 0,379’a yükseltmek YA/kareyi −0,910 / −0,773 / −1,658 değiştiriyor. Aynı 0,379 eşiğinde Z3 − B farkı YA/karede +0,399 / +0,666 / +0,883, duyarlılıkta +0,043 / +0,055 / +0,095, kesinlikte −0,024 / −0,057 / −0,058 oluyor. Bu sonuçlar 0,379’u çalışma noktası olarak önermek için yeterli değildir. Varsayılan insan çıkış eşiği 2x2+z3 kipinde 0,25^0,7 ≈ 0,379, diğer kiplerde 0,250. Bu seçim tüm puanlarla hesaplanan AP’yi etkilemez. Ayrıntılar için [eşik karşılaştırmasına](docs/z3_kucultme.md) bakın.
 
 ### Hızlandırıcı planı ve kartta ölçülecekler
 

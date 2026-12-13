@@ -69,7 +69,7 @@ from sahne_secici import SahneSecici  # noqa: E402  (Z14, yalnız numpy)
 from boy_haritasi import BoyHaritasi  # noqa: E402  (Z3, yalnız numpy)
 
 KOK = Path(__file__).resolve().parent.parent  # takım klasörü
-Z3_CIKIS_ESIGI = 0.25 ** 0.7  # --kip 2x2+z3 varsayılan çıkış eşiği (≈ 0,379; AP ölçümünü etkilemez)
+Z3_CIKIS_ESIGI = 0.25 ** 0.7  # --kip 2x2+z3 varsayılan insan çıkış eşiği (≈ 0,379, EK v9.23a, AP ölçümünü etkilemez)
 
 DOLGU = 114
 RENK = {0: (0, 200, 255), 1: (80, 255, 80)}  # taşıt: turuncu, insan: yeşil (BGR)
@@ -876,7 +876,7 @@ def arguman_ayristirici():
     a.add_argument("--kaydet", default=None, help="çizilmiş görüntüyü mp4 olarak yaz (var olanın üzerine yazmaz)")
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
     a.add_argument("--esik", type=float, default=None,
-                   help="çıkış (gösterim) eşiği; verilmezse 0,25, --kip 2x2+z3'te 0,25^0,7 ≈ 0,379 (docs/z3_kucultme.md, çalışma noktası)")
+                   help="çıkış (gösterim) eşiği; verilmezse 0,250, --kip 2x2+z3 için insanda 0,25^0,7 ≈ 0,379 (docs/z3_kucultme.md, EK v9.23a, varsayılan değer, öneri değildir)")
     a.add_argument("--ortusme", type=float, default=0.2, help="2x2 hücre örtüşmesi (ölçümlerde 0,2 kullanıldı)")
     a.add_argument("--oturum", type=int, default=1, help="2: iki oturum, core_number 1 ve 2 (DOĞRULANMADI)")
     a.add_argument("--genislik", type=int, default=0, help="kamera/boru kare genişliği (imx219-*: varsayılan 3280)")

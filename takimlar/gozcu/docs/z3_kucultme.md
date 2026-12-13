@@ -105,12 +105,11 @@ Not: Z3 ve sabit ortanca uyumlu boydaki puanları p^0,7 ile yükselttiği için,
 alarm da artar ve kesinlik düşer. Adil karşılaştırma sabit yanlış alarm sütunlarıdır: 1,0 YA/karede Z3 duyarlılığı MOT K1'de
 +0,025, kendi videomuzda +0,030; MOT K2'de +0,002.
 
-## 4. Çalışma noktası: Z3 açıkken çıkış eşiği (tek deneme, EK v9.20 / v9.20a)
+## 4. Eşik ve yöntemin birlikte değiştiği deney (EK v9.20 / v9.20a)
 
-Ön kayıt (EK v9.20) hesaplamadan önce yazıldı; tek koşu, başka eşik denenmedi. Kural: Z3 açıkken çıkış eşiği 0,25 yerine
-**0,25^0,7 ≈ 0,379**. Önsele uyan kutuda puan p^0,7 olduğu için p ≥ 0,25 ile p^0,7 ≥ 0,379 aynı karardır: uyan kutuların
-kararı 2×2 @0,25 ile aynı kalır, önsele aykırı kutular (puanı yarıya inen) elenir, nötr kutular biraz zorlaşır.
-Karşılaştırma: 2×2 @0,25 → Z3 @0,379 [küme bootstrap %95 GA].
+Eğitim 1280 px. MOT K1 (özgün 1920×1080 px ızgara, tam ×0,390, parça ×0,702 (kart oranı)) · MOT K2 (tam kare girişinde ortanca insan boyu 16 px) · Kendi sabit kamera videomuz (3280×1845 px, tam ×0,390, parça ×0,702).
+
+Ön kayıtlı tek koşuda 2×2 @0,250 ile Z3 @0,379 karşılaştırıldı (küme bootstrap %95 GA). Aşağıdaki tarihsel tablo iki değişikliğin toplamını gösterir. Z3’ün tek başına etkisi için “Aynı eşikte karşılaştırma” bölümüne bakın.
 
 | Veri | Kesinlik | Duyarlılık | YA/kare |
 |---|---|---|---|
@@ -119,11 +118,27 @@ Karşılaştırma: 2×2 @0,25 → Z3 @0,379 [küme bootstrap %95 GA].
 | Kendi videomuz (3280) | 0,713 → 0,768 (+0,055 [+0,033, +0,085]) | 0,554 → 0,537 (−0,017 [−0,026, −0,009]) | 2,85 → 2,08 |
 | Kendi videomuz, zor kişi | 0,594 → 0,663 (+0,068 [+0,039, +0,114]) | 0,698 → 0,681 (−0,017 [−0,026, −0,007]) | 2,85 → 2,08 |
 
-Okuma: bu eşikte Z3 yanlış alarmı artırmaz, azaltır (kart oranında %24, kendi videomuzda %27); bedeli duyarlılıkta
-0,002–0,017'dir. Uygulama: `src/tespit.py` ve `src/canli_3280.py` `--kip 2x2+z3` kipinde `--esik` verilmezse çıkış eşiği
-0,25^0,7'dir (diğer kiplerde 0,25). Bu yalnız gösterim/çıktı eşiğidir; AP ölçümü (`src/degerlendir.py`, tüm puanlar) bundan
-etkilenmez. Sınır: önbellekler ve kendi videomuz yukarıdakiyle aynıdır (kendi videomuz Z3'ün ayar videosu, bağımsız değil);
-bağımsız yeni veride ölçülmedi.
+Yanlış alarmdaki düşüş eşiğin yükseltilmesinden kaynaklanıyor. Aynı eşikte Z3 hem duyarlılığı hem de yanlış alarm sayısını artırıyor, kesinliği düşürüyor. Bu deneyden bir çalışma noktası önerisi çıkarılamaz. Varsayılan insan çıkış eşiği 2x2+z3 kipinde 0,25^0,7 ≈ 0,379, diğer kiplerde 0,250. Bu seçim tüm puanlarla hesaplanan AP’yi etkilemez. Kendi videomuz Z3 ayarında da kullanıldı. Bağımsız yeni veriyle doğrulama yapılmadı.
+
+## Aynı eşikte karşılaştırma (EK v9.23a)
+
+Eğitim 1280 px. MOT K1 (özgün 1920×1080 px ızgara, tam ×0,390, parça ×0,702 (kart oranı)) · MOT K2 (tam kare girişinde ortanca insan boyu 16 px) · Kendi sabit kamera videomuz (3280×1845 px, tam ×0,390, parça ×0,702).
+
+B, Z3 kapalı 2×2 kipidir. Tabloda tüm insanlar için mutlak değerler yer alır. 0,379 hesapta kullanılan 0,25^0,7 eşiğinin yuvarlanmış gösterimidir. YA/kare, kare başına yanlış alarm sayısıdır.
+
+| Veri | Kol ve eşik | Kesinlik | Duyarlılık | YA/kare |
+|---|---|---:|---:|---:|
+| MOT K1 | B@0,250 | 0,816 | 0,568 | 2,113 |
+| MOT K1 | B@0,379 | 0,878 | 0,523 | 1,203 |
+| MOT K1 | Z3@0,379 | 0,854 | 0,566 | 1,601 |
+| MOT K2 | B@0,250 | 0,818 | 0,425 | 1,565 |
+| MOT K2 | B@0,379 | 0,885 | 0,368 | 0,793 |
+| MOT K2 | Z3@0,379 | 0,827 | 0,423 | 1,458 |
+| Kendi sabit kamera videomuz | B@0,250 | 0,713 | 0,554 | 2,850 |
+| Kendi sabit kamera videomuz | B@0,379 | 0,826 | 0,442 | 1,192 |
+| Kendi sabit kamera videomuz | Z3@0,379 | 0,768 | 0,537 | 2,075 |
+
+MOT K1, MOT K2 ve kendi videomuz sırasıyla ele alındığında, yalnızca B eşiğini 0,250’den 0,379’a yükseltmek YA/kareyi −0,910 / −0,773 / −1,658 değiştiriyor. Aynı 0,379 eşiğinde Z3 − B farkı YA/karede +0,399 / +0,666 / +0,883, duyarlılıkta +0,043 / +0,055 / +0,095, kesinlikte −0,024 / −0,057 / −0,058 oluyor. Her kolun eşiği ayrı ayrı 1,000 YA/kareye ayarlandığında Z3 − B duyarlılık farkı aynı sırayla +0,025 / +0,002 / +0,030 (EK v9.19).
 
 ## Okuma
 
@@ -136,9 +151,7 @@ bağımsız yeni veride ölçülmedi.
   Z3'ün çevrim içi güncellemesi ve eşikli yumuşak puanlaması (p^0,7 / yarıya indirme) bu koldan ayrışıyor. Ek çözümlemede
   yalnız ilk 10 karede dondurulmuş Z3 haritası kazancı koruduğu için zararın büyük olasılıkla dondurmadan değil çarpımsal Gauss
   puanlamasından geldiğini düşünüyoruz; bu ayrıca sınanmadı.
-- **Eşik:** 0,25'te duyarlılık artar, kesinlik düşer; sabit yanlış alarmda (1,0/kare) duyarlılık +0,025 (MOT K1) ve +0,030
-  (kendi videomuz). Z3 açıkken çıkış eşiği 0,25^0,7 ≈ 0,38 alınırsa yanlış alarm/kare 2,11 → 1,60 ve 2,85 → 2,08 iner,
-  kesinlik +0,038 / +0,055 artar, duyarlılık 0,002–0,017 düşer (bölüm 4).
+- **Eşik (EK v9.23a)** — Yanlış alarmdaki düşüş eşiğin yükseltilmesinden kaynaklanıyor. Aynı eşikte Z3 hem duyarlılığı hem de yanlış alarm sayısını artırıyor, kesinliği düşürüyor. Eğitim 1280 px. MOT K1 (özgün 1920×1080 px ızgara, tam ×0,390, parça ×0,702 (kart oranı)) · MOT K2 (tam kare girişinde ortanca insan boyu 16 px) · Kendi sabit kamera videomuz (3280×1845 px, tam ×0,390, parça ×0,702). 1,000 YA/karede Z3 − 2×2 duyarlılık farkı sırasıyla +0,025 / +0,002 / +0,030.
 
 ## Sınırlar
 
@@ -154,7 +167,7 @@ bağımsız yeni veride ölçülmedi.
 ## Yeniden hesaplama
 
 `python src/analiz/z3_kucultme_olc.py --onbellek <klasör> --etiket <MOT etiket klasörü> [--kendi <pkl>] --cikti <json>`
-(yalnız numpy; Z3 için `src/boy_haritasi.py`); çalışma noktası: `python src/analiz/calisma_noktasi.py` (aynı argümanlar),
+(yalnız numpy, Z3 için `src/boy_haritasi.py`). EK v9.20’deki farklı eşikli karşılaştırmanın betiği `python src/analiz/calisma_noktasi.py` (aynı argümanlar),
 sayıları `docs/sonuclar/z3_calisma_noktasi.json`. Önbellek (yalnız kutu ve puan, görüntü yok) depoda değil; onu üreten betik `src/analiz/kucult_onbellek.py`
 (aşağıda "Yeniden üretim"); MOT görüntüleri CC BY-NC-SA 3.0 lisanslıdır (`docs/veri_kaynagi_acik.md`), kendi videomuz kişisel veri nedeniyle
 yayımlanmaz. Bu ölçümün tüm sayıları (dizi/durak başına farklar dahil) `docs/sonuclar/z3_kucultme_sonuc.json` dosyasındadır;
