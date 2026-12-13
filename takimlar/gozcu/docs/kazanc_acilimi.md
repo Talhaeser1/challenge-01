@@ -27,7 +27,7 @@ Yeni bulunan 11 insanın 9'u 17–32 px diliminde. ≤16 px dilimindeki 41 insan
 
 ## NOMAD görülmemiş kareler
 
-Eğitimde olmayan dizilerden 99 kare, 11 aktör ve 99 etiketli insan. Eğitim 1280 px, bakılan 1920x1080 (tam ×0,667, parça ×1,200). Boy dilimleri özgün px cinsinden.
+Eğitimde olmayan dizilerden 99 kare, 11 aktör ve 99 etiketli insan. **Bağımsız değil:** bu 99 karenin 86'sı karma5'in en iyi turunun seçildiği doğrulama listesindedir (yalnız 13'ü iki listenin de dışında); bu yüzden aşağıdaki +0,033 bağımsız bir tekrar sayılmaz. Eğitim 1280 px, bakılan 1920x1080 (tam ×0,667, parça ×1,200). Boy dilimleri özgün px cinsinden.
 
 | Kol | AP50 | Duyarlılık @0,250 | YA/kare @0,250 | ≤16 px | 17–32 px | >32 px |
 |---|---:|---:|---:|---:|---:|---:|
