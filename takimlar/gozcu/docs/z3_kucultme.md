@@ -14,7 +14,7 @@ haritadan ayrışıyor mu? (3) Sabit 0,25 eşiğinde ve sabit yanlış alarm dü
 (`karma5_K1_ara_best_11ara.pt`) üretilmiştir, teslim ONNX ile değil.
 
 **Kart geometrisinin taklidi.** Teslim kodu her pencereyi 1280×736'yı dolduracak şekilde ölçekler; MOT karesi bu yüzden kart
-ölçeğine ancak ölçek sabitlenerek getirilebilir. Bu ölçüm için ayrı bir önbellek betiği (depoda değil) her pencereyi özgün
+ölçeğine ancak ölçek sabitlenerek getirilebilir. Bu ölçüm için ayrı bir önbellek betiği (`src/analiz/kucult_onbellek.py`) her pencereyi özgün
 ızgarada keser, sabit ölçekle küçültür (INTER_AREA), 1280×736 gri tuvalin ortasına koyar; birleştirme teslimle aynıdır (en çok
 3000 aday, sınıf bazında NMS 0,5, en çok 300, parça kenar süzmesi kartın 1,40 giriş pikseline denk). Mekanik denetim
 (ölçümden önce): teslim ölçeklerinde teslim `Tespitci` 2×2 ile ilk 200 puan birebir aynı (fark 0).
@@ -155,7 +155,28 @@ bağımsız yeni veride ölçülmedi.
 
 `python src/analiz/z3_kucultme_olc.py --onbellek <klasör> --etiket <MOT etiket klasörü> [--kendi <pkl>] --cikti <json>`
 (yalnız numpy; Z3 için `src/boy_haritasi.py`); çalışma noktası: `python src/analiz/calisma_noktasi.py` (aynı argümanlar),
-sayıları `docs/sonuclar/z3_calisma_noktasi.json`. Önbellek (yalnız kutu ve puan, görüntü yok) ve onu üreten betik depoda
-değil; MOT görüntüleri CC BY-NC-SA 3.0 lisanslıdır (`docs/veri_kaynagi_acik.md`), kendi videomuz kişisel veri nedeniyle
+sayıları `docs/sonuclar/z3_calisma_noktasi.json`. Önbellek (yalnız kutu ve puan, görüntü yok) depoda değil; onu üreten betik `src/analiz/kucult_onbellek.py`
+(aşağıda "Yeniden üretim"); MOT görüntüleri CC BY-NC-SA 3.0 lisanslıdır (`docs/veri_kaynagi_acik.md`), kendi videomuz kişisel veri nedeniyle
 yayımlanmaz. Bu ölçümün tüm sayıları (dizi/durak başına farklar dahil) `docs/sonuclar/z3_kucultme_sonuc.json` dosyasındadır;
 kendi videomuzun durakları `durak_1`…`durak_5` olarak adlandırıldı.
+
+## Yeniden üretim
+
+MOT önbelleği artık depodaki `src/analiz/kucult_onbellek.py` ile sıfırdan üretilebilir (teslim `model/model.onnx`, ONNX
+Runtime CPU, K1 ve K2; MOT videoları ve etiketleri `docs/veri_kaynagi_acik.md`'deki gibi indirilir, yollar parametredir):
+
+```
+python src/analiz/kucult_onbellek.py --video <video klasörü> --etiket <etiket klasörü> --onbellek <önbellek>
+python src/analiz/z3_kucultme_olc.py --onbellek <önbellek> --etiket <etiket klasörü> --cikti <json>
+```
+
+İlk komut 5 dizi × 2 koşul = 2 × 1244 kare üretir; ölçüm bilgisayarında (CPU) K1 ≈ 14 dk, K2 ≈ 13 dk (toplam ≈ 27 dk).
+`--dizi` ve `--en-cok-kare` ile kısmi koşu yapılabilir; var olan kareler atlanır. Kendi videomuzun önbelleği bu betikle
+üretilmez ve depoda yoktur (kişisel veri); `z3_kucultme_olc.py` o kolu yalnız `--kendi <pkl>` verilirse koşar, verilmezse
+yalnız MOT K1/K2 sonuçları çıkar.
+
+**Doğrulama (13 Aralık, MOT20-01, 86 kare, K1 + K2):** yeni betikle üretilen 172 npz, ölçümde kullanılan özgün önbellekle
+kutu, puan ve sınıf olarak **birebir aynı** (en büyük fark 0). Bu önbellekten `z3_kucultme_olc.py` ile hesaplanan dizi
+farkları `docs/sonuclar/z3_kucultme_sonuc.json`'daki MOT20-01 değerleriyle 30 sayının 30'unda aynı (en büyük fark 0; ör. K1
+Z3 − 2×2 +0,021, K2 Z3 − 2×2 −0,0004, K2 Lee tarzı − 2×2 −0,057). Üretim süresi bu dizide 102 sn (özgün koşu 103 sn). Diğer
+dört dizi yeniden üretilmedi.
