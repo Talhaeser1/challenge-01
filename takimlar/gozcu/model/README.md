@@ -93,11 +93,16 @@ yok) karma5 son ağırlığıyla aynı ayarlarla ölçüldü (Ultralytics val ve
 |---|---:|---:|
 | `karma5_dogrulama` mAP50 (582 kare, 1280'e) | 0,685 | 0,695 |
 | `karma5_dogrulama` insan AP50 | 0,591 | 0,608 |
-| Tulpar doğrulama bölümü, 3280×1845, 2×2 (tam kare ×0,39 + 4 parça ×0,70), insan AP50 (4.132 kare, 15.692 insan) | **0,641** | **0,610** |
+| Tulpar doğrulama bölümü (TEKNOFEST HYZ drone klipleri, kamera çoğu klipte hareketli), 3280×1845, 2×2 (tam kare ×0,39 + 4 parça ×0,70), insan AP50 (4.132 kare, 15.692 insan) | **0,641** | **0,610** |
 | aynı küme, yalnız tam kare, insan AP50 | 0,526 | 0,493 |
 
 Karma doğrulama listesinde küçük bir artış, hedef çözünürlükteki (3280, 2×2) insan AP50'de ise düşüş görüldü. Kartın
 senaryosu 3280 + 2×2 olduğu için teslim modeli **karma5 kaldı**. GA hesaplanmadı; tek ara ağırlık, tek ölçüm.
+Not (13 Aralık sızıntı denetimi, algoritma ekibinin ön kayıt notu EK v9.16b): Tulpar doğrulama bölümü sabit kamera değil,
+hareketli drone görüntüsüdür ve karma5'in en iyi tur seçiminde kullanılan doğrulama listesi bu bölümün 4.132 tam karesinin
+tamamını (ve 16.528 parçasını) içerir. Bu set karma5'in seçiminde kullanıldığı için bu karşılaştırma karma5 lehine
+yanlıdır; bağımsız hakemlerde yeniden ölçülüyor. (Bu liste ile yukarıdaki 582 karelik `karma5_dogrulama` ölçümünün ilişkisi
+bu depoda doğrulanmadı; liste dosyaları ev bilgisayarında.)
 
 ### TIDL yapıtları eski modele aittir
 
@@ -105,6 +110,14 @@ senaryosu 3280 + 2×2 olduğu için teslim modeli **karma5 kaldı**. GA hesaplan
 C7x'te). Yeni `model.onnx` için kullanılamaz. Kartta TIDL ile çalıştırmadan önce yeni model derlenecek
 (`training/derle_tidl.py`, komut `docs/kart_gunu.md` Adım 5). Derlenene kadar ek ayar gerekmez: varsayılan
 `CIHAZ=oto`, uyumlu yapıt bulamadığında uyarı yazıp CPU'da çalışır.
+
+**karma5 derleme ara durumu (13 Aralık):** karma5 x86 bilgisayarda edgeai-tidl-tools 11_00_06_00 ile derlendi; 360/360
+düğüm tek alt çizgede C7x'te. Ancak x86 benzetiminde 8 bit (ilk ve son katman 16 bit, 20 kalibrasyon karesi, 1 tur) jüri
+setinin 30 karesinde tam kare insan AP50 fp32'de 0,282, TIDL benzetiminde 0,153 çıktı. Ham çıktıların fp32 ile korelasyonu
+düşük (iki karede çıkış başına r 0,37–0,74); depodaki eski modelin eski 8 bit yapıtı da aynı karşılaştırmada sapıyor
+(r 0,70–0,87), yani sorun yalnız karma5'e özgü olmayabilir. Dikkat bloğundaki MatMul'u 16 bite almak derleyicide hata
+verdi (desteklenmeyen veri akışı). Tam 16 bit ve daha uzun kalibrasyonlu (50 kare, 10 tur) derlemeler henüz sonuçlanmadı.
+Bu yüzden karma5 yapıtı depoya konmadı; varsayılan ve güvenli yol CPU'dur.
 
 ### Sonuçlar (bilgisayar, float, CPU)
 

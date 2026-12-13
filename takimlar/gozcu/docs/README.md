@@ -9,4 +9,5 @@
 - `on_kayit_z3_acik.md` — Z3 açık veri tekrarının ön kaydı (EK v9.15, sadeleştirilmiş, SHA256 özetleriyle)
 - `veri_kaynagi_acik.md` — açık veri tekrarındaki MOTChallenge dizileri: kaynak, lisans (CC BY-NC-SA 3.0), atıf, yeniden üretim
 - `sonuclar/z3_acik_dizi.csv`, `sonuclar/z3_acik_tespitler.csv.gz` — açık veri tekrarının dizi başına sayıları ve tespit puanları; `src/analiz/bootstrap_durak.py --z3-acik` ile yeniden hesaplanır
+- `z3_ablasyon.md` — Z3 ek çözümlemesi (ablasyon): kazancın kaynağı, ısınma, kişi boyu dilimi, maliyet (betimleyici, EK v9.17)
 - `kart_gunu.md` — kart gelince sırayla yapılacaklar (kamera modu, derleme, ölçüm, demo)

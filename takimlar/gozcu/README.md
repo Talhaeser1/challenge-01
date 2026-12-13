@@ -1,6 +1,6 @@
 # Gözcü: sahnesine kendini ayarlayan arama-kurtarma kamerası (T3 Gemstone O1)
 
-Gözcü, T3 Gemstone O1 kartına bağlı, yüksekten bakan sabit bir kamerada insan ve taşıt arar. Arama-kurtarma alanında insanlar çoğu zaman uzakta ve küçüktür. Bu yüzden üç şey yaptık: (1) yüksekten bakan görüntüye uygun bir modeli kendimiz eğittik, (2) kareyi tam kare + 2×2 parça olarak tarayıp uzak küçük insanı büyüttük, (3) kamera sabit olduğu için sahneden "bu satırda bir insan kaç piksel olur" bilgisini çalışırken öğrenip tespit puanını buna göre düzelten, eğitim gerektirmeyen bir boy haritası (Z3) ekledik. İHA/drone görüntüleri yalnız hedef kullanım alanını ve eğitim verisinin bir kısmını tanımlar; yarışma düzeneği drone değildir.
+Gözcü, T3 Gemstone O1 kartına bağlı, yüksekten bakan sabit bir kamerada insan ve taşıt arar. Arama-kurtarma alanında insanlar çoğu zaman uzakta ve küçüktür. Bu yüzden üç şey yaptık: (1) yüksekten bakan görüntüye uygun bir modeli kendimiz eğittik, (2) kareyi tam kare + 2×2 parça olarak tarayıp uzak küçük insanı büyüttük, (3) kamera sabit olduğu için sahneden "bu satırda bir insan kaç piksel olur" bilgisini çalışırken öğrenip tespit puanını buna göre düzelten, eğitim gerektirmeyen bir sahneye uyarlanan boy önseli (Z3) ekledik. Konuma bağlı boy önseliyle yeniden puanlama fikri yayında vardır (Lee ve ark., ECCV 2016); Z3'ün farkı yalnız etiketsiz ve çevrim içi kurulmasıdır (Sonuçlar → İlgili çalışmalar ve fark). İHA/drone görüntüleri yalnız hedef kullanım alanını ve eğitim verisinin bir kısmını tanımlar; yarışma düzeneği drone değildir.
 
 ## Ne yaptık: doğruluk merdiveni
 
@@ -15,7 +15,7 @@ Jüri test seti (`test-seti/`, NOMAD, 100 kare), bilgisayarda CPU ile float ONNX
 
 Metrik notu: `degerlendir.sh` mAP@0.5'i, etiketi olan sınıfların AP@0.5 ortalaması olarak hesaplar. Bu test setinde taşıt etiketi yoktur (taşıt etiket sayısı 0). Bu yüzden yukarıdaki mAP@0.5 değerleri **fiilen yalnız insan AP@0.5'tir**. Modelin verdiği taşıt kutuları bu sette yalnız kesinliği etkiler.
 
-Z3 boy haritası ardışık kareler ister. Jüri test seti birbirinden bağımsız tek karelerden oluşur; Z3 bu sette etkisizdir ve kullanılmaz. Z3'ün ölçümü kendi çektiğimiz sabit kamera videolarında yapıldı ve yayımlanmış beş MOTChallenge sabit kamera dizisinde tekrarlandı (aşağıda, Sonuçlar → Z3 boy haritası ve Z3 açık veri tekrarı).
+Z3 (sahneye uyarlanan boy önseli; kodda "boy haritası") ardışık kareler ister. Jüri test seti birbirinden bağımsız tek karelerden oluşur; Z3 bu sette etkisizdir ve kullanılmaz. Z3'ün ölçümü kendi çektiğimiz sabit kamera videolarında yapıldı ve yayımlanmış beş MOTChallenge sabit kamera dizisinde tekrarlandı (aşağıda, Sonuçlar → Z3 sahneye uyarlanan boy önseli ve Z3 açık veri tekrarı).
 
 ## Problem ve kullanım senaryosu
 
@@ -131,7 +131,7 @@ Jüri test setinin irtifa kırılımı (AP sütunlarını `degerlendir.sh` kendi
 
 Bu setin sınırları: (a) jüri test seti 1920×1080'dir; parçalar (1067×600) modele 1,2 kat **büyütülerek** girer, yeni piksel bilgisi gelmez. Buradaki kazanç hedef düzenin kazancı sayılmaz; hedef düzene yakın olan 3280 genişlikli NOMAD satırıdır. (b) İki küme de drone görüntüsüdür (30–70 m irtifa). Hedef senaryomuz yüksekte duran sabit kameradır; bu setler yalnız genellemeyi gösterir. (c) 70 m'de kişiler model girişinde birkaç piksel kaplar; sonuç hâlâ zayıftır.
 
-### Z3 boy haritası: sahneden insan boyunu öğrenmek
+### Z3 sahneye uyarlanan boy önseli: sahneden insan boyunu öğrenmek
 
 Sabit kamerada bir insanın görüntüdeki boyu, ayağının bulunduğu satıra bağlıdır: uzakta (üstte) küçük, yakında (altta) büyük. Z3 bunu çalışırken öğrenir:
 
@@ -208,14 +208,24 @@ aynı manzaradan geldi, yeni manzarada kişi sayısı ölçmeye yetmedi (2 kişi
 olan bir küme hiçbir satırda yoktur; Z3'ün "uzak, çok küçük insan" koşulundaki etkisi ölçülmedi. Açık veride kişi
 boyları `src/analiz/z3_acik.py`'nin kullandığı etiket ve kare adımlarıyla hesaplandı.
 
+### Z3 ek çözümleme (ablasyon): kazanç nereden geliyor
+
+Betimleyici, karar için kullanılmayan ek çözümleme (MOT beş dizi + Z3 ayar videosu; teslim kod yolu, sınır 2000). Tam tablo: `docs/z3_ablasyon.md`.
+
+- Yalnız puan ölçekleme (tüm puanlara aynı p^0,7) farkı **0,000**: kazanç tespitleri birbirine göre yeniden sıralamaktan gelir.
+- Kazancın çoğu perspektif eğiminden değil, sahnedeki **tipik insan boyundan** gelir: y konumu karıştırılmış ya da eğimsiz (sabit boy) harita kazancın MOT'ta ~%80'ini (+0,023'e karşı +0,029), kendi videomuzda tamamını veriyor; Z3 ile farkı iki veride de anlamlı değil.
+- Harita 10–25 karede doluyor; ilk 10 karede dondurulsa da kazanç korunuyor (MOT +0,032, kendi videomuz +0,018).
+- Kendi videomuzda kazanç 16–32 px (model girişinde) insanlarda: +0,018 [+0,011, +0,028]; 32 px üstünde −0,002 (anlamsız).
+- Maliyet: kare başına 1,4–1,6 ms (medyan) ve ~0,2–0,4 MB bellek (dizüstü CPU, numpy; kartta ölçülmedi).
+
 ### Hızlandırıcı planı ve kartta ölçülecekler
 
 Kart henüz elimizde değil. Kartta ölçülecek her şey bu tabloda toplandı; README'nin başka yerindeki sayılar bilgisayar ölçümüdür.
 
 | Konu | Plan | Bilgisayarda bilinen | Kartta ölçülecek |
 |---|---|---|---|
-| TIDL 8 bit derleme | karma5'i edgeai-tidl-tools 11_00_06_00 ile 8 bit derlemek (`training/derle_tidl.py`, `docs/kart_gunu.md` Adım 5) | Eski model 360/360 düğümle C7x'te derlendi; 8 bit benzetimde mAP 0,663 → 0,610 (eski model, 30 karelik model seçimi doğrulaması). karma5 grafiği aynı yapıda (360 düğüm, Shape 0, dinamik Slice 0) ama **henüz derlenmedi**; `model/yapitlar/` yok, betikler CPU'ya düşer ve `sonuc.json`'a `hizlandirici_kullanildi: 0` yazar | 8 bit doğruluk kaybı, model süresi |
-| 16 bit derleme | 8 bit kayıp büyükse 16 bit derlemek | `training/derle_tidl.py --bit 16` yalnız **tüm ağı** 16 bit derler. Yalnız ilk/son katmanları 16 bit yapan katman bazlı seçenek betikte **yok** (eklenmedi) | doğruluk ve süre farkı |
+| TIDL 8 bit derleme | karma5'i edgeai-tidl-tools 11_00_06_00 ile 8 bit derlemek (`training/derle_tidl.py`, `docs/kart_gunu.md` Adım 5) | Eski model 360/360 düğümle C7x'te derlendi; 8 bit benzetimde mAP 0,663 → 0,610 (eski model, 30 karelik model seçimi doğrulaması). **karma5 ara durumu (13 Aralık):** x86 bilgisayarda derlendi, 360/360 düğüm tek alt çizgede C7x'te. Ancak x86 benzetiminde 8 bit (ilk/son katman 16 bit, 20 kalibrasyon karesi) jüri setinin 30 karesinde tam kare insan AP50 **0,282 → 0,153** düştü; ham çıktıların fp32 ile korelasyonu düşük (iki karede çıkış başına r 0,37–0,74). Depodaki eski modelin eski 8 bit yapıtı da aynı karşılaştırmada sapıyor (r 0,70–0,87). Dikkat bloğunun MatMul'unu 16 bite almak derleyicide hata verdi (desteklenmeyen veri akışı). Tam 16 bit ve daha uzun kalibrasyonlu derlemeler henüz sonuçlanmadı. Bu yüzden karma5 yapıtı depoya **konmadı**: `model/yapitlar/` yok, varsayılan güvenli yol CPU'dur (`sonuc.json`'a `hizlandirici_kullanildi: 0`) | 8 bit doğruluk kaybı, model süresi |
+| 16 bit derleme | 8 bit kayıp büyükse 16 bit derlemek | `training/derle_tidl.py --bit 16` yalnız **tüm ağı** 16 bit derler. Yalnız ilk/son katmanları 16 bit yapan katman bazlı seçenek betikte **yok** (eklenmedi). Depo dışı bir deneme betiğiyle ilk/son katman 16 bit denendi; TIDL benzetiminde kaybı gidermedi (yukarıdaki satır) | doğruluk ve süre farkı |
 | İki C7x çekirdeği | 5 pencereyi iki oturuma bölmek (`canli_3280.py --oturum 2`, `core_number` 1 ve 2) | AM67A veri sayfasında C7x+MMA "Dual Core"; iki oturumun aynı yapıtı paylaşması doğrulanmadı | kare başına süre |
 | MSC ile donanımda küçültme | Tam kare + 4 parçanın küçültmesini A53 yerine VPAC MSC'de yapmak (tek geçişte 5 çıkış; ölçekler 4× sınırı içinde) | MSC benzeri iki-doğrusal küçültme INTER_AREA'ya göre insan AP50 −0,021; Gauss ön süzgeçle −0,008 (250 kendi karemiz, etiket model ön etiketi, GA yok: ön fikir) | gerçek MSC çıktısıyla aynı karelerde doğruluk; ön işleme süresi |
 | Kamera ve canlı akış | IMX219 3280×2464 kipi, 16:9 kırpım, `canli_3280.py` | Kartta denenmedi | kare hızı, gecikme (p50/p95), görüntü kalitesi |
@@ -231,13 +241,18 @@ Her aday tek değişkenli olarak, parametreleri ölçümden önce kayda geçiril
 - **Kar temizleme** (ilk ayar videosu, 3 durak, tüm kişi): geçici parlak kar tanesini bastırıp yeniden çıkarım −0,110, kar izini tamamlama −0,058, kar maskesiyle yanlış alarm bastırma 0,000.
 - **Kontrast artırma** (Z9, CLAHE; zor kişi): bir videoda +0,054, diğerinde −0,104; kilitli testte −0,014.
 - **İz tutma ve bellek** (kaybolan kişiyi son yerinde tutma, zayıf tespiti izle güçlendirme): kilitli testte tüm kişi −0,016 ve −0,019.
+- **Z16 sabit yanlış alarm bastırma** (son 10 karenin 5'inde aynı yerde duran ve Z3'e göre boyu uyumsuz düşük puanlı kutunun puanını yarıya indirme; eğitimsiz): ayar videosunda yanlış alarm 2,85 → 2,38 /kare (puan ≥ 0,25) ve ön kayıtlı "kişi kaybettirmeden yanlış alarm azaltma" ölçütü geçildi; ama zor kişide AP kazancı yalnız +0,009 [+0,001, +0,022] (C2 ölçütü +0,03 ister). Kilitli testte (test o noktada üçüncü kez kullanıldığı için keşif etiketli) tüm kişi +0,001, zor kişi −0,003: etkisi ~0. Eklenmedi.
+- **Parlaklık yüzdelik eşleme** (Z15: karenin gri p1/p99'unu eğitim verisinin ortancasına çeken tek doğrusal tablo; seçim, ayar sonuçlarına bakılarak yapıldı): kilitli testte (test ikinci kez kullanıldı) tüm kişi ortalama +0,116 ama GA [−0,077, +0,209] sıfırı kapsıyor (4 durağın 2'sinde artı), yanlış alarm 0,42 → 1,22 /kare (puan ≥ 0,3). Jüri setinde 2×2 ile 0,462 → 0,459. Eklenmedi.
+- **Tek karede eğitimsiz son işlemler** (jüri setine yönelik hat; ön kayıt EK v9.18): NMS eşiği, soft-NMS, WBF, parça kenar süzmesi/puan çarpanı, örtüşme, yatay çevirme, 3×2 / 3×3 parça. Ayar seti 603 NOMAD karesi (jüri dizileri dışında; 504'ü teslim modelinin eğitimde gördüğü dizilerden, 99'u görülmemiş). Ön kayıtlı kuralı (fark > 0, GA alt > 0, iki alt kümede de artı) geçenler: WBF +0,024 [+0,008, +0,038] ve yatay çevirme (10 çıkarım) +0,018 [+0,007, +0,028]; 3×3 parça −0,038. Ancak WBF'nin kazancı çoğunlukla eğitimde görülen karelerden geliyordu (görülmemiş 99 karede +0,004). Jüri setinde her biri tek koşu: WBF 0,462 → 0,452 (−0,010 [−0,034, +0,006]), yatay çevirme 0,450 (−0,011 [−0,050, +0,027]). **Dürüstlük notu:** bu hatta jüri setine iki kez bakıldı (birinci aday tutmayınca ikinci aday); ikisi de tutmadı, depo değiştirilmedi. Teşhis (ayar setinde, 2×2): 618 insanın %17'sinde (107; medyan boy 7,7 px) hiçbir pencerede aday yok, birleştirmede kaybolan yalnız %4 (24). Yani tek kare son işlemin tavanı düşük; kazanç modelin küçük insan için aday üretmesine (eğitim tarafına) bağlı.
 
 Hata analizimiz kaçırılan kişilerin çoğunun küçük olduğu için değil, eğilmiş/çömelmiş, tepeden görünen ya da yarı örtülü olduğu için kaçtığını gösterdi; bu yüzden çalışma model eğitimine yönlendirildi.
 
 ### İlgili çalışmalar ve fark
 
 - **Parçalı çıkarım (2×2):** SAHI (Akyon, Altinuc, Temizel, "Slicing Aided Hyper Inference and Fine-tuning for Small Object Detection", ICIP 2022, arXiv:2202.06934) örtüşen dilimler + tam kare tarayıp sonuçları birleştirir. Bizim 2×2 taramamız bunun sabit 2×2 dilimli, ince ayarsız sade hâlidir; yeni bir yöntem iddia etmiyoruz. Katkımız kartın 3280×1845 karesine göre geometri seçimi ve ölçümüdür.
-- **Sahne geometrisiyle nesne ölçeği:** Hoiem, Efros, Hebert, "Putting Objects in Perspective" (CVPR 2006) sahne geometrisi ile nesne konumu/ölçeği hipotezlerini birlikte çıkarır. Z3'ün "satıra göre beklenen insan boyu" fikri bu öncülün içindedir. Z3'ün farkı uygulama biçimindedir: kamera kalibrasyonu ve eğitim gerektirmez, çalışırken yalnız geçmiş karelerdeki güvenilir tespitlerden tek bir doğru kestirir (nedensel), ek çıkarım yapmaz ve yalnız puanları düzeltir.
+- **Sahne geometrisiyle nesne ölçeği:** Hoiem, Efros, Hebert, "Putting Objects in Perspective" (CVPR 2006) sahne geometrisi ile nesne konumu/ölçeği hipotezlerini birlikte çıkarır. Z3'ün "satıra göre beklenen insan boyu" fikri bu öncülün içindedir.
+- **Z3'e en yakın emsal:** Lee, Cha, Yang, Oh, "Individualness and Determinantal Point Processes for Pedestrian Detection" (ECCV 2016) sabit kamera sahnelerinde (PETS 2009, EPFL Terrace) beklenen kişi boyunu görüntü konumunun doğrusal bir fonksiyonu olarak **eğitim kümesinden** kestirir ve tespit puanını boy farkının Gauss ağırlığıyla yeniden puanlar. Yuan, Stathaki, Ren (arXiv:2408.13646, 2024; hakemsiz ön baskı) satır başına ortalama boyu etiketlerden ya da etiketle eğitilmiş bir ağdan alır ve NMS'ten sonra kutu eler; deneyleri araç kameralı veride. Zhu ve ark. (Optics Express 16(3), 2008) sabit, kalibresiz kamerada zaman içinde toplanan yaya tespitlerinden konum başına yaya boyu haritası öğrenir; bu çalışmayı yalnız özetinden doğruladık (tam metni okunmadı), özete göre harita tespiti düzeltmek için değil sahne bilgisi çıkarmak için kullanılır.
+- **Z3'ün farkı ve iddiamızın sınırı:** konuma bağlı boy önseli ve buna dayalı yeniden puanlama fikri Lee ve ark. 2016'ya aittir. Z3 bu fikrin etiketsiz ve çevrim içi uyarlamasıdır: harita çalışırken, yalnız geçmiş karelerdeki güvenli (p ≥ 0,5) kendi tespitlerimizden kurulur; kalibrasyon, etiket ve eğitim gerektirmez, ek çıkarım yapmaz. Ek çözümleme (`docs/z3_ablasyon.md`) kazancın çoğunun konum eğiminden değil sahnenin tipik insan boyundan geldiğini gösterdi; bu yüzden Z3'ü "sahneye uyarlanan boy önseli" diye adlandırıyoruz.
 - **Açık veri tekrarında kullanılan benchmark'lar:** MOT16/MOT17 (Milan, Leal-Taixé, Reid, Roth, Schindler, arXiv:1603.00831), MOT20 (Dendorfer vd., arXiv:2003.09003), MOTChallenge 2015 (Leal-Taixé vd., arXiv:1504.01942; PETS09-S2L1 dizisi PETS 2009'dan alınmıştır, tam künyesi doğrulanmadı). Bu benchmark'lar çoklu nesne izleme içindir; biz yalnız sabit kamera dizilerinin kişi etiketlerini tespit AP'si için kullandık. Ayrıntı: `docs/veri_kaynagi_acik.md`.
 - **Ölçek / bölge seçimi:** ClusDet (Yang vd., arXiv:1904.08008) küme bölgeleri önerip her bölgenin ölçeğini ayrı bir ağla kestirir; AdaScale (Chin, Ding, Marculescu, SysML 2019, arXiv:1902.02910) videoda bir sonraki karenin girdi ölçeğini öğrenilmiş bir regresörle seçer. İkisi de eğitilmiş ek ağ gerektirir; Z3 ve Z14 eğitimsizdir. Z14'ün (sahneye göre parça seçimi) bu çalışmalara benzer amacı geçerli ölçümümüzde tutmadı.
 
