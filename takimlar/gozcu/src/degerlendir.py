@@ -12,13 +12,20 @@ eğrisinden hesaplanır. Görüntü başına en çok 300 tespit alınır (İHA k
 sonuc.json ek_metrikler notları:
   - Test setinde etiketi olmayan sınıfın AP'si tanımsızdır; ap50_<sınıf> alanı YAZILMAZ (etiket_sayisi_<sınıf> = 0
     yazılır). olcum/calistir.py ek_metrikler'de yalnız sonlu sayı kabul ettiği için null/NaN yazılmaz.
-  - model_ms_ort yalnız model çağrılarının kare başına toplamıdır; 2x2'de 5 çağrının toplamı. Kare başına toplam
-    süre toplam_ms_ort, kare başına çıkarım sayısı cikarim_sayisi_ort alanındadır.
+  - model_ms_ort tek oturumda model çağrılarının kare başına toplamıdır (2x2'de 4 çağrı; GOZCU_TAM_KARE=1 ile 5).
+    Kare başına toplam süre toplam_ms_ort, kare başına çıkarım sayısı cikarim_sayisi_ort alanındadır.
+  - cekirdek_sayisi: model çağrılarının dağıtıldığı oturum sayısı (TIDL'de C7x çekirdeği; 1 ya da 2). 2 iken çağrılar
+    üst üste biner: model_ms_ort çağrı sürelerinin toplamı DEĞİL, model aşamasının duvar saati süresidir (en az bir
+    çağrının sürdüğü süre); cikarim_sayisi_ort yine çağrı sayısıdır. İki oturumlu yol koşu ortasında istisna verirse
+    o kareden başlayarak tek oturuma düşülür (stderr'de UYARI): cekirdek_sayisi 1 yazılır, önceki kareler iki oturumla
+    ölçülmüş olur (ortalama süre karışıktır).
   - Kip sayı olarak yazılır: kip_no 0 = tam, 1 = 2x2, 2 = z14, 3 = 2x2+z3 (metin alan sonucu geçersiz kılar).
   - Süre koruması (yalnız hızlandırıcı kullanılmıyorsa ve kip tam değilse): ilk --tahmin-kare karenin süresinden
     toplam süre (başlangıçtan beri geçen + kalan kare x kare başına süre) tahmin edilir; --sure-esigi'ni (varsayılan
-    1440 sn = olcum/calistir.py'nin 1800 sn sınırının %80'i) aşacaksa kip "tam"a çevrilir ve değerlendirme baştan,
-    tüm karelerde tam kare ile yapılır. Yazılan alanlar: kip_no (kullanılan kip), istenen_kip_no, kip_gecisi (1/0),
+    1440 sn = olcum/calistir.py'nin 1800 sn sınırının %80'i) aşacaksa değerlendirme baştan, KADEMELİ yapılır (2x2 için):
+    önce tüm karelerde tam kare, sonra kalan bütçeyle dosya sırasıyla karelere 2x2 parçaları eklenir (kademeli_tespit).
+    z14 istenmişse eskisi gibi tüm kareler tam kareyle ölçülür. Yazılan alanlar: kip_no (kullanılan kip; kademelide 0),
+    istenen_kip_no, kip_gecisi (1/0), parca_eklenen_kare (yalnız kademelide: 2x2 parçaları eklenen kare sayısı),
     tahmini_sure_sn (denetim yapıldıysa, istenen kip için), sure_esigi_sn (0 = koruma kapalı),
     goruntu_kutuphanesi_no (0 = cv2, 1 = Pillow yedek yolu).
   - test-seti/kaynak.csv varsa ve "mesafe" sütunu içeriyorsa (ör. a30/a50/a70) her grup için ap50_<sınıf>_<grup>,
@@ -144,10 +151,59 @@ def grup_oku(test_seti: Path) -> dict:
     return {s["dosya"]: s["mesafe"] for s in satirlar if s.get("dosya") and s.get("mesafe")}
 
 
+def kademeli_tespit(goruntuler: list, tespitci: Tespitci, kademeli: dict, en_cok: int = 300) -> list:
+    """Süre koruması devreye girince: 1. geçişte TÜM karelerde tam kare (1 çıkarım; garanti sonuç), 2. geçişte kalan
+    bütçeyle dosya sırasıyla karelere 2x2 parçaları eklenir (kare başına 4 çıkarım; tam kare yeniden çalıştırılmaz).
+    Parça eklenen karenin sonucu 2x2 kipiyle, eklenmeyenin sonucu tam kip ile aynıdır. Bir kareye parça eklenmeden
+    önce: geçen süre + 1,2 x (ölçülen ortalama ekleme süresi; ilk kare için 5 x tam kare süresi) <= esik olmalı.
+    kademeli: {"baslangic": time.time() değeri, "esik": sn}; "eklenen" anahtarına parça eklenen kare sayısı yazılır.
+    Döndürür: her kare için (kutular, puanlar, siniflar, süre sözlüğü, (h, w))."""
+    istenen_parca = tespitci.parca if tespitci.parca >= 2 else 2
+    tespitci.kipi_degistir("tam")
+    isinma = goruntu_oku(goruntuler[0])
+    for _ in range(3):
+        tespitci.tespit(isinma, esik=0.001, en_cok=en_cok)
+    sonuc, ham, kare_sn = [], [], []
+    tespitci.ham_sakla = True
+    try:
+        for yol in goruntuler:
+            t0 = time.time()
+            bgr = goruntu_oku(yol)
+            if bgr is None:
+                raise SystemExit(f"görüntü okunamadı: {yol}")
+            k, p, c, sure = tespitci.tespit(bgr, esik=0.001, en_cok=en_cok)
+            sonuc.append((k, p, c, sure, bgr.shape[:2]))
+            ham.append(tespitci.son_ham)
+            kare_sn.append(time.time() - t0)
+    finally:
+        tespitci.ham_sakla = False
+        tespitci.son_ham = None
+    ekleme_sn = []
+    eklenen = 0
+    for i, yol in enumerate(goruntuler):
+        beklenen = float(np.mean(ekleme_sn)) if ekleme_sn else 5.0 * float(np.mean(kare_sn))
+        if time.time() - kademeli["baslangic"] + 1.2 * beklenen > kademeli["esik"]:
+            break
+        t0 = time.time()
+        bgr = goruntu_oku(yol)
+        k, p, c, sure = tespitci.parca_ekle(bgr, ham[i], esik=0.001, en_cok=en_cok, n=istenen_parca)
+        onceki = sonuc[i][3]
+        for anahtar in ("on_isleme_ms", "model_ms", "son_isleme_ms", "toplam_ms"):
+            sure[anahtar] += onceki[anahtar]  # kare süresi = tam kare geçişi + parça ekleme
+        sonuc[i] = (k, p, c, sure, bgr.shape[:2])
+        ham[i] = None
+        eklenen += 1
+        ekleme_sn.append(time.time() - t0)
+    kademeli["eklenen"] = eklenen
+    return sonuc
+
+
 def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25, en_cok: int = 300,
-                tahmin_dosyasi: Path | None = None, sure_denetimi: dict | None = None) -> dict:
+                tahmin_dosyasi: Path | None = None, sure_denetimi: dict | None = None,
+                kademeli: dict | None = None) -> dict:
     """sure_denetimi: {"baslangic": time.time() değeri, "esik": sn, "kare": N}. Verilirse N. kareden sonra toplam süre
-    tahmin edilir, "tahmin" anahtarına yazılır; eşiği aşıyorsa SureAsimiTahmini yükseltilir."""
+    tahmin edilir, "tahmin" anahtarına yazılır; eşiği aşıyorsa SureAsimiTahmini yükseltilir.
+    kademeli: verilirse tespitler kademeli_tespit ile (önce tam kare, kalan bütçeyle 2x2 parçaları) alınır."""
     siniflar = [s.strip() for s in (test_seti / "siniflar.txt").read_text(encoding="utf-8").splitlines() if s.strip()]
     goruntuler = sorted(p for p in (test_seti / "goruntuler").iterdir() if p.suffix.lower() in UZANTILAR)
     if not goruntuler:
@@ -156,10 +212,12 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
     if model_siniflari != siniflar:
         raise SystemExit(f"siniflar.txt ({siniflar}) modelin sınıf sırasıyla ({model_siniflari}) aynı değil")
 
-    isinma = goruntu_oku(goruntuler[0])
-    for _ in range(3):  # ilk çağrılar bellek ayırma içerir; süre ölçümüne katılmaz
-        tespitci.tespit(isinma, esik=0.001, en_cok=en_cok)
-    tespitci.sahne_sifirla()  # ısınma kareleri z14 haritasına sayılmasın
+    hazir = kademeli_tespit(goruntuler, tespitci, kademeli, en_cok) if kademeli is not None else None
+    if hazir is None:
+        isinma = goruntu_oku(goruntuler[0])
+        for _ in range(3):  # ilk çağrılar bellek ayırma içerir; süre ölçümüne katılmaz
+            tespitci.tespit(isinma, esik=0.001, en_cok=en_cok)
+        tespitci.sahne_sifirla()  # ısınma kareleri z14 haritasına sayılmasın
 
     nc = len(siniflar)
     puan = [[] for _ in range(nc)]
@@ -171,11 +229,14 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
     tahminler = []
     dongu_bas = time.time()
     for sira_no, yol in enumerate(goruntuler, 1):
-        bgr = goruntu_oku(yol)
-        if bgr is None:
-            raise SystemExit(f"görüntü okunamadı: {yol}")
-        h, w = bgr.shape[:2]
-        kutular, puanlar, sinif_no, sure = tespitci.tespit(bgr, esik=0.001, en_cok=en_cok)
+        if hazir is not None:
+            kutular, puanlar, sinif_no, sure, (h, w) = hazir[sira_no - 1]
+        else:
+            bgr = goruntu_oku(yol)
+            if bgr is None:
+                raise SystemExit(f"görüntü okunamadı: {yol}")
+            h, w = bgr.shape[:2]
+            kutular, puanlar, sinif_no, sure = tespitci.tespit(bgr, esik=0.001, en_cok=en_cok)
         toplam.append(sure["toplam_ms"]); model_ms.append(sure["model_ms"])
         on_ms.append(sure["on_isleme_ms"]); son_ms.append(sure["son_isleme_ms"]); cikarim.append(sure.get("cikarim", 1))
         etiket_oku.sinif_sayisi = nc
@@ -229,6 +290,7 @@ def degerlendir(test_seti: Path, tespitci: Tespitci, calisma_esigi: float = 0.25
     ek["on_isleme_ms_ort"] = round(float(np.mean(on_ms)), 2)
     ek["son_isleme_ms_ort"] = round(float(np.mean(son_ms)), 2)
     ek["hizlandirici_kullanildi"] = 1 if tespitci.hizlandirici else 0
+    ek["cekirdek_sayisi"] = int(tespitci.cekirdek_sayisi)
     ek["giris_genislik"] = tespitci.gen
     ek["giris_yukseklik"] = tespitci.yuk
     ek["parca"] = tespitci.parca
@@ -256,13 +318,14 @@ def main() -> int:
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
     a.add_argument("--sonuc", required=True, type=Path)
     a.add_argument("--kip", choices=("tam", "2x2", "z14"), default=None,
-                   help="tam: 1 çıkarım; 2x2: tam kare + 2x2 örtüşen parça, 5 çıkarım (varsayılan); "
+                   help="tam: 1 çıkarım; 2x2: 2x2 örtüşen parça, 4 çıkarım (varsayılan; GOZCU_TAM_KARE=1 ile tam kare de, 5); "
                         "z14: sahne seçici (sabit kameranın ardışık kareleri için; bağımsız test karelerinde anlamlı değil; denendi, "
                         "tutmadı; önerilmez). 2x2+z3 burada yok: ardışık kare ister (src/tespit.py, src/canli_3280.py)")
     a.add_argument("--parca", type=int, default=None,
                    help="eski seçenek (--kip verilmezse): 0 tam kare; n>=2 tam kare + n x n parça")
     a.add_argument("--sure-esigi", type=float, default=1440.0,
-                   help="CPU'da (hızlandırıcı yokken) tahmini toplam süre bu sn'yi aşacaksa tam kare kipine geçilir; "
+                   help="CPU'da (hızlandırıcı yokken) tahmini toplam süre bu sn'yi aşacaksa kademeli ölçülür (önce tüm "
+                        "karelerde tam kare, kalan süreyle 2x2 parçaları; z14'te yalnız tam kare); "
                         "0 = koruma kapalı (varsayılan 1440 = 1800 sn sınırının %%80'i)")
     a.add_argument("--tahmin-kare", type=int, default=5, help="süre tahmini kaç kareden sonra yapılır (varsayılan 5)")
     s = a.parse_args()
@@ -278,14 +341,27 @@ def main() -> int:
     if s.sure_esigi > 0 and not tespitci.hizlandirici and tespitci.kip != "tam" and s.tahmin_kare > 0:
         denetim = {"baslangic": baslangic, "esik": s.sure_esigi, "kare": s.tahmin_kare}
     tahmin_dosyasi = s.sonuc.parent / "tahminler.json"
+    kademeli = None
     try:
         sonuc = degerlendir(s.test_seti, tespitci, tahmin_dosyasi=tahmin_dosyasi, sure_denetimi=denetim)
     except SureAsimiTahmini as asim:
-        print(f"UYARI: hızlandırıcı yok; {istenen} kipiyle tahmini toplam süre {asim.tahmin:.0f} sn > eşik "
-              f"{s.sure_esigi:.0f} sn. Tam kare kipine geçildi, değerlendirme baştan yapılıyor.", file=sys.stderr, flush=True)
-        tespitci.kipi_degistir("tam")
-        sonuc = degerlendir(s.test_seti, tespitci, tahmin_dosyasi=tahmin_dosyasi)
+        if istenen == "2x2":
+            print(f"UYARI: hızlandırıcı yok; {istenen} kipiyle tahmini toplam süre {asim.tahmin:.0f} sn > eşik "
+                  f"{s.sure_esigi:.0f} sn. Kademeli kip: önce tüm karelerde tam kare, kalan süreyle karelere 2x2 "
+                  f"parçaları eklenecek.", file=sys.stderr, flush=True)
+            kademeli = {"baslangic": baslangic, "esik": s.sure_esigi}
+            sonuc = degerlendir(s.test_seti, tespitci, tahmin_dosyasi=tahmin_dosyasi, kademeli=kademeli)
+        else:
+            print(f"UYARI: hızlandırıcı yok; {istenen} kipiyle tahmini toplam süre {asim.tahmin:.0f} sn > eşik "
+                  f"{s.sure_esigi:.0f} sn. Tam kare kipine geçildi, değerlendirme baştan yapılıyor.", file=sys.stderr,
+                  flush=True)
+            tespitci.kipi_degistir("tam")
+            sonuc = degerlendir(s.test_seti, tespitci, tahmin_dosyasi=tahmin_dosyasi)
     ek = sonuc["ek_metrikler"]
+    if kademeli is not None:
+        ek["parca_eklenen_kare"] = int(kademeli.get("eklenen", 0))
+        print(f"kademeli kip: {ek['parca_eklenen_kare']}/{sonuc['ornek_sayisi']} kareye 2x2 parçaları eklendi",
+              file=sys.stderr, flush=True)
     ek["istenen_kip_no"] = KIP_NO[istenen]
     ek["kip_gecisi"] = 0 if tespitci.kip == istenen else 1
     if denetim is not None and "tahmin" in denetim:

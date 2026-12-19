@@ -19,7 +19,12 @@
 # SURE_ESIGI=sn (varsayılan 1440; 0 = kapalı), TAHMIN_KARE=N (varsayılan 5): hızlandırıcı yokken ilk N karenin
 # süresinden toplam süre tahmin edilir; eşiği aşacaksa tam kare kipine geçilip baştan ölçülür
 # (ek_metrikler.kip_no, istenen_kip_no, kip_gecisi, tahmini_sure_sn).
-# KIP=tam|2x2|z14 (varsayılan 2x2): 2x2 = tam kare + 2x2 örtüşen parça (5 çıkarım, uzak küçük insanlar için);
+# MODEL_KIP=kaliteli|hizli (varsayılan kaliteli): hangi modelin çalışacağı.
+#   kaliteli = model/model.onnx + model/yapitlar (16 bit). Kartta jüri betiği, 2x2: mAP50 0,4251, 4,31 kare/sn.
+#   hizli    = model/hizli/model.onnx + model/hizli/yapitlar (8 bit, 16 bit uç çıktıları). Kartta jüri betiği, 2x2:
+#              mAP50 0,4119, 12,18 kare/sn. Ölçümler 19 Aralık 2026, T3 Gemstone O1, iki C7x çekirdeği.
+# KIP=tam|2x2|z14 (varsayılan 2x2): 2x2 = kareyi 4 örtüşen pencereye bölüp her birinde çıkarım (4 çıkarım, uzak küçük
+# insanlar için; GOZCU_TAM_KARE=1 tam kareyi 5. çıkarım olarak ekler);
 # tam = yalnız tam kare (1 çıkarım); z14 = sahne seçici (sabit kameranın ardışık kareleri için; bu test setinde anlamlı değil;
 # denendi, tutmadı; önerilmez). 2x2+z3 bu betikte seçilemez: boy haritası aynı sabit kameranın ardışık karelerini ister,
 # test seti bağımsız karelerdir; yalnız src/tespit.py ve src/canli_3280.py'de vardır.
@@ -39,13 +44,20 @@ PYTHON="${PYTHON:-python3}"
 SURE_ESIGI="${SURE_ESIGI:-1440}"
 TAHMIN_KARE="${TAHMIN_KARE:-5}"
 
+MODEL_KIP="${MODEL_KIP:-kaliteli}"
+case "$MODEL_KIP" in
+    kaliteli) MODEL_DIZINI=model ;;
+    hizli) MODEL_DIZINI=model/hizli ;;
+    *) echo "HATA: MODEL_KIP kaliteli ya da hizli olmalı (verilen: $MODEL_KIP)" >&2; exit 2 ;;
+esac
+
 mkdir -p "$CIKTI_DIZINI"
 cd "$TAKIM_DIZINI"
 
 "$PYTHON" src/degerlendir.py \
     --test-seti "$TEST_SETI" \
-    --model model/model.onnx \
-    --yapitlar model/yapitlar \
+    --model "$MODEL_DIZINI/model.onnx" \
+    --yapitlar "$MODEL_DIZINI/yapitlar" \
     --cihaz "$CIHAZ" \
     --kip "$KIP" \
     --sure-esigi "$SURE_ESIGI" \

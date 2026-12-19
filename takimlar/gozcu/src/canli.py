@@ -10,7 +10,7 @@ Kullanım (kartta, root olarak ve Edge AI ortamı yüklüyken):
   python3 src/canli.py --kamera /dev/video-usb-cam0 --model model/model.onnx --yapitlar model/yapitlar
 
 Bu betik USB kamera / genel kaynak içindir. Kartın CSI kamerası (IMX219, 3280x2464) için src/canli_3280.py kullanılır.
-Varsayılan kip 2x2'dir (5 çıkarım). 1280x720 gibi küçük karelerde 2x2 parçalar büyütülür; yeni piksel bilgisi gelmez.
+Varsayılan kip 2x2'dir (src/tespit.py yolu: 4 çıkarım; GOZCU_TAM_KARE=1 ile tam kare de eklenir, 5 çıkarım). 1280x720 gibi küçük karelerde 2x2 parçalar büyütülür; yeni piksel bilgisi gelmez.
 
 Bilgisayarda deneme (CPU):
   python src/canli.py --kamera 0 --model model/model.onnx --cihaz cpu

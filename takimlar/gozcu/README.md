@@ -2,6 +2,23 @@
 
 Gözcü, T3 Gemstone O1 kartına bağlı, yüksekten bakan sabit bir kamerada insan ve taşıt arar. Arama-kurtarma alanında insanlar çoğu zaman uzakta ve küçüktür. Bu yüzden üç şey yaptık: (1) yüksekten bakan görüntüye uygun bir modeli kendimiz eğittik, (2) kareyi tam kare + 2×2 parça olarak tarayıp uzak küçük insanı büyüttük, (3) kamera sabit olduğu için sahneden "bu satırda bir insan kaç piksel olur" bilgisini çalışırken öğrenip tespit puanını buna göre düzelten, eğitim gerektirmeyen bir boy haritası (Z3) ekledik. İHA/drone görüntüleri yalnız hedef kullanım alanını ve eğitim verisinin bir kısmını tanımlar; yarışma düzeneği drone değildir.
 
+## Kartta ölçüm (19 Aralık 2026): iki kip
+
+T3 Gemstone O1 kartında, `degerlendir.sh` ile aynı kod yolu (`src/degerlendir.py`), jüri test seti (`test-seti/`, 100 kare), 2×2 kip (4 pencere), iki C7x çekirdeği, TIDL hızlandırıcı açık (`hizlandirici_kullanildi: 1`):
+
+| Kip (`MODEL_KIP=`) | Model | Derleme | İnsan AP@0.5 | Kare/sn |
+|---|---|---|---:|---:|
+| `kaliteli` (**varsayılan**) | `model/model.onnx` (sha256 `d409e220…`) | TIDL 16 bit, `model/yapitlar/` | **0,4251** | 4,31 |
+| `hizli` | `model/hizli/model.onnx` (sha256 `27caf73e…`) | TIDL 8 bit, uç çıktıları 16 bit, asimetrik ölçek (`model/hizli/tarif_falcon4.json`) | 0,4119 | **12,18** |
+
+```bash
+MODEL_KIP=hizli bash takimlar/gozcu/degerlendir.sh     # hızlı kip; vermezseniz kaliteli kip çalışır
+```
+
+- Hızlı kip modeli, kendi eğittiğimiz hafif modelin uzak (70 m) küçük insanlara ağırlık veren ek eğitimidir. Model seçimi jüri setinden bağımsız 87 karelik bir doğrulama kümesinde yapıldı (kartta: kaliteli 0,4323, hızlı 0,4360); jüri setine yalnız son ölçüm için bakıldı.
+- İki küme de küçük (87 ve 100 kare); bu boyutta ±0,03'lük oynama olağandır. Hızlı ve kaliteli kip arasındaki 0,013'lük fark bu oynamanın içindedir.
+- Bu bölümün altındaki sayılar 12–13 Aralık'ta bilgisayarda (CPU, float ONNX) ve önceki model dosyasıyla alınmıştır; kart sonuçlarının yerini tutmaz.
+
 ## Ne yaptık: doğruluk merdiveni
 
 Jüri test seti (`test-seti/`, NOMAD, 100 kare), bilgisayarda CPU ile float ONNX, `degerlendir.sh`:
@@ -70,7 +87,7 @@ Kart günü adımları (kamera modu, derleme, ölçüm, demo): `docs/kart_gunu.m
 
 | Kip | Ne yapar | Kare başına çıkarım | Ne zaman |
 |---|---|---:|---|
-| `2x2` (**varsayılan**) | tam kare + %20 örtüşen 2×2 parça | 5 | her zaman; jüri test seti |
+| `2x2` (**varsayılan**) | kareyi 4 örtüşen pencereye böler (1920×1080'de 1024×576 pencere); `GOZCU_TAM_KARE=1` tam kareyi 5. çıkarım olarak ekler (dikişe denk gelen nesne için, kartta hızı ~%45 düşürür) | 4 (5) | her zaman; jüri test seti |
 | `tam` | yalnız tam kare | 1 | hız gerektiğinde |
 | `2x2+z3` | 2x2 + Z3 boy haritası (insan puanı düzeltme, `src/boy_haritasi.py`) | 5 | sabit kamera, ardışık kareler (`tespit.py`, `canli_3280.py`) |
 | `z14` | tam kare + sahne seçicinin gerekli gördüğü parçalar (`src/sahne_secici.py`) | 1–5 | denendi, geçerli ölçümde tutmadı; önerilmez (Sonuçlar → Denedik, tutmadı) |
@@ -210,7 +227,7 @@ boyları `src/analiz/z3_acik.py`'nin kullandığı etiket ve kare adımlarıyla 
 
 ### Hızlandırıcı planı ve kartta ölçülecekler
 
-Kart henüz elimizde değil. Kartta ölçülecek her şey bu tabloda toplandı; README'nin başka yerindeki sayılar bilgisayar ölçümüdür.
+Bu tablo kart gelmeden önce (13 Aralık) yazılan plandır. Kart ölçümleri en üstteki "Kartta ölçüm (19 Aralık 2026)" bölümündedir: TIDL derlemesi yapıldı (`model/yapitlar/`, `model/hizli/yapitlar/`), iki C7x çekirdeği kullanılıyor (`GOZCU_CEKIRDEK=2`, varsayılan).
 
 | Konu | Plan | Bilgisayarda bilinen | Kartta ölçülecek |
 |---|---|---|---|

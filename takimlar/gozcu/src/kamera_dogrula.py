@@ -2,7 +2,8 @@
 """Gözcü — kamera doğrulama (IMX219, CSI): hangi modlar var, her mod sensörün TAMAMINI mı görüyor yoksa ORTASINI mı
 kırpıyor, saniyede kaç kare geliyor?
 
-*** KARTTA DENENMEDİ. ***  Kart elimizde değilken yazıldı. Dizüstünde yalnız `--karsilastir` (iki görüntüden görüş
+*** KARTTA DENENMEDİ. ***  T3'ün uzaktan erişim kartlarına kamera takılamadığı için bu betik kartta çalıştırılmadı
+(kameranın karta takıldığı düzen için hazır duruyor). Dizüstünde yalnız `--karsilastir` (iki görüntüden görüş
 alanı hesabı) ve çıktı ayrıştırıcıları örnek metinlerle sınandı. v4l2-ctl / media-ctl çağrıları kartta ilk kez çalışacak.
 
 NEDEN: TI Edge AI ve T3 kurulum betiğinin varsayılanı 1920x1080'dir (`format = [fmt:SRGGB8_1X8/1920x1080]`).

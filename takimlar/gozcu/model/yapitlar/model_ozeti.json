@@ -1,0 +1,7 @@
+{
+  "onnx_ad": "model.onnx",
+  "onnx_sha256": "d409e220a11d40a096e3ada0a16d3ec2a193046b2fccb099dc600d3a36ed1aa1",
+  "onnx_sha256_derleme_oncesi": "d409e220a11d40a096e3ada0a16d3ec2a193046b2fccb099dc600d3a36ed1aa1",
+  "tensor_bits": 16,
+  "c7x_firmware_version": "11_00_00_00"
+}

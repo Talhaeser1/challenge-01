@@ -1,0 +1,26 @@
+{
+  "onnx_ad": "model.onnx",
+  "onnx_sha256": "27caf73e1a95ee747b3d2eda27eedac052ca7bfc91fa48d55e57506065a8d7d0",
+  "onnx_sha256_derleme_oncesi": "27caf73e1a95ee747b3d2eda27eedac052ca7bfc91fa48d55e57506065a8d7d0",
+  "tensor_bits": 8,
+  "c7x_firmware_version": "11_00_00_00",
+  "giris": [
+    576,
+    1024
+  ],
+  "secenekler": {
+    "platform": "J7",
+    "version": "7.2",
+    "tensor_bits": 8,
+    "debug_level": 1,
+    "max_num_subgraphs": 16,
+    "accuracy_level": 1,
+    "advanced_options:calibration_frames": 20,
+    "advanced_options:calibration_iterations": 5,
+    "advanced_options:high_resolution_optimization": 0,
+    "advanced_options:add_data_convert_ops": 0,
+    "advanced_options:c7x_firmware_version": "11_00_00_00",
+    "advanced_options:output_feature_16bit_names_list": "kutu8,sinif8,kutu16,sinif16,kutu32,sinif32",
+    "advanced_options:quantization_scale_type": 4
+  }
+}

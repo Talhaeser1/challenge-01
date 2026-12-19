@@ -22,9 +22,12 @@ import hashlib
 import json
 import math
 import os
+import queue
+import threading
 import time
 
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -107,6 +110,64 @@ def yapit_uyumu(model_yolu, yapit_dizini) -> str | None:
     return None
 
 
+def _duman_girisi(oturum) -> np.ndarray:
+    """Duman testinin sabit girişi: gri dolgu + tohum 0 gürültü; 8 bit girişli derlemede uint8."""
+    giris = oturum.get_inputs()[0]
+    yuk, gen = int(giris.shape[2]), int(giris.shape[3])
+    x = np.full((1, 3, yuk, gen), DOLGU / 255.0, np.float32)
+    x += np.random.default_rng(0).random(x.shape, dtype=np.float32) * 0.1
+    if giris.type == "tensor(uint8)":  # 8 bit girişli derleme
+        x = np.round(x * 255).astype(np.uint8)
+    return x
+
+
+def oturum_farki(birinci, ikinci) -> str | None:
+    """İki oturumu duman testi girişiyle çalıştırır. None: çıktılar bit bit aynı; metin: neden aynı sayılmadı.
+    İkinci C7x çekirdeğinin oturumu ancak birinciyle aynı çıktıyı veriyorsa kullanılır (pencerelerin hangi çekirdekte
+    çalıştığı sonucu değiştirmemeli)."""
+    try:
+        giris = birinci.get_inputs()[0]
+        adlar = [c.name for c in birinci.get_outputs()]
+        x = _duman_girisi(birinci)
+        a, b = birinci.run(adlar, {giris.name: x}), ikinci.run(adlar, {giris.name: x})
+    except Exception as hata:  # noqa: BLE001
+        return f"karşılaştırma çıkarımı hata verdi: {type(hata).__name__}: {hata}"
+    for ad, ca, cb in zip(adlar, a, b):
+        if not np.array_equal(np.asarray(ca), np.asarray(cb)):
+            return f"iki oturumun {ad} çıktısı aynı girişte farklı"
+    return None
+
+
+def _tidl_oturumu_ac(ort, model_yolu, secenek, tidl_secenek):
+    """TIDL oturumu açar ve duman testinden geçirir. Döndürür: (oturum, None) ya da (None, neden)."""
+    try:
+        oturum = ort.InferenceSession(
+            model_yolu, sess_options=secenek,
+            providers=["TIDLExecutionProvider", "CPUExecutionProvider"],
+            provider_options=[tidl_secenek, {}])
+        if "TIDLExecutionProvider" not in oturum.get_providers():
+            return None, f"oturum açıldı ama TIDLExecutionProvider etkin değil ({oturum.get_providers()})"
+        neden = duman_testi(oturum)  # ilk çıkarım: istisna / NaN / şekil / tümü sıfır
+        if neden is not None:
+            return None, f"TIDL duman testi geçmedi: {neden}"
+        return oturum, None
+    except Exception as hata:  # noqa: BLE001  (kütüphane/yapıt hatası düşüşle karşılanır)
+        return None, f"TIDL oturumu açılamadı: {type(hata).__name__}: {hata}"
+
+
+def _birlesik_sure(araliklar) -> float:
+    """(başlangıç, bitiş) aralıklarının birleşiminin uzunluğu (sn): en az bir aralığın açık olduğu duvar saati süresi."""
+    toplam, son = 0.0, None
+    for bas, bit in sorted(araliklar):
+        if son is None or bas > son:
+            toplam += bit - bas
+            son = bit
+        elif bit > son:
+            toplam += bit - son
+            son = bit
+    return toplam
+
+
 def duman_testi(oturum) -> str | None:
     """TIDL oturumu açıldıktan hemen sonra ilk çıkarım: sabit bir girişle (gri dolgu + tohum 0 gürültü) bir kez çalıştırır.
     None: çıktı sağlam; metin: neden kullanılamaz. Denetlenen: istisna, çıktı sayısı, modelde sabit yazılı boyutlarla
@@ -114,11 +175,7 @@ def duman_testi(oturum) -> str | None:
     kayıp için eşik kartta ölçülmedi). TIDL'nin süreci çökertmesi (ör. bölütleme hatası) Python'da yakalanamaz."""
     try:
         giris = oturum.get_inputs()[0]
-        yuk, gen = int(giris.shape[2]), int(giris.shape[3])
-        x = np.full((1, 3, yuk, gen), DOLGU / 255.0, np.float32)
-        x += np.random.default_rng(0).random(x.shape, dtype=np.float32) * 0.1
-        if giris.type == "tensor(uint8)":  # 8 bit girişli derleme
-            x = np.round(x * 255).astype(np.uint8)
+        x = _duman_girisi(oturum)
         tanim = oturum.get_outputs()
         cikti = oturum.run([c.name for c in tanim], {giris.name: x})
     except Exception as hata:  # noqa: BLE001  (TIDL çalışma hatası CPU'ya düşüşle karşılanır)
@@ -156,6 +213,13 @@ def harf_kutusu(bgr: np.ndarray, yuk: int, gen: int):
 
 def tensore(tuval_bgr: np.ndarray) -> np.ndarray:
     """BGR uint8 (Y, G, 3) -> RGB float32 (1, 3, Y, G), 0-1 aralığı."""
+    if cv2 is not None:
+        # Kanal ayırma + yerinde bölme: çıktı alttaki yolla bit bit aynı; kartta 30,8 -> 16,8 ms (17 Aralık 2026, o1-08)
+        tensor = np.empty((1, 3) + tuval_bgr.shape[:2], np.float32)
+        mavi, yesil, kirmizi = cv2.split(tuval_bgr)
+        tensor[0, 0], tensor[0, 1], tensor[0, 2] = kirmizi, yesil, mavi
+        tensor /= 255.0
+        return tensor
     rgb = tuval_bgr[:, :, ::-1].transpose(2, 0, 1)
     return np.ascontiguousarray(rgb, dtype=np.float32)[None] / 255.0
 
@@ -220,7 +284,8 @@ class Tespitci:
 
     def __init__(self, model_yolu: str, yapit_dizini: str | None = None, cihaz: str = "oto", parca: int | None = None,
                  ortusme: float = 0.2, kip: str | None = None):
-        """kip: "tam" (1 çıkarım), "2x2" (tam kare + 2x2 örtüşen parça = 5 çıkarım; VARSAYILAN) ya da
+        """kip: "tam" (1 çıkarım), "2x2" (2x2 örtüşen parça = 4 çıkarım; GOZCU_TAM_KARE=1 ile tam kare de
+        çalışır = 5 çıkarım; VARSAYILAN kip) ya da
         "z14" (tam kare + sahne seçicinin gerekli gördüğü parçalar; sabit kamera ve ardışık kareler için) ya da
         "2x2+z3" (2x2 + Z3 boy haritasıyla insan puanı düzeltme; ek çıkarım yok; sabit kamera ve ardışık kareler için).
         parca: eski arayüz; kip verilmezse 0/1 -> "tam", n >= 2 -> tam kare + n x n parça."""
@@ -234,8 +299,38 @@ class Tespitci:
         self.parca = 0 if kip == "tam" else (int(parca) if kip == "2x2" and parca is not None and int(parca) >= 2 else 2)
         self.ortusme = float(ortusme)
         self._pencere_sure = [0.0, 0.0, 0.0]  # parçalı kiplerde pencere başına ön işleme / model / çözme (sn)
+        # 2x2 kipinin üç hız anahtarı (17 Aralık 2026); her biri ortam değişkeniyle geri alınır. Yalnız 2x2 kipini
+        # (ve onun kademeli yolunu, parca_ekle) etkiler; z14 ve 2x2+z3 kipleri eski davranışta kalır (_hizli_yol).
+        # GOZCU_YERLI=0 GOZCU_BORU=0 GOZCU_TAM_KARE=1 -> 17 Aralık öncesi 2x2 (tam kare + 0,2 örtüşmeli 4 parça).
+        # yerli_pencere (GOZCU_YERLI, varsayılan 1): kare ağ girişinin ~2 katıysa (1920x1080 -> 1024x576) pencereler
+        #   KÜÇÜLTMEDEN, ağ girişi boyunda kırpılır (bkz. _parca_pencereleri).
+        # boru (GOZCU_BORU, varsayılan 1): pencerelerin ön işlemesi ayrı iş parçacığında, model çağrısı sürerken
+        #   yapılır; kutular sıralı yolla bit bit aynıdır, yalnız süre değişir.
+        # tam_kare (GOZCU_TAM_KARE, varsayılan 0): 0 iken tam kare çağrısı yapılmaz (4 çıkarım). Bilinen risk:
+        #   pencere örtüşmesinden (1920x1080'de 128 x 72 px) büyük olup dikişe gelen nesne iki pencerede de kesilir
+        #   ve atılır; tam kare onu yakalardı. GOZCU_TAM_KARE=1 tam kareyi geri getirir (5 çıkarım).
+        self.yerli_pencere = os.environ.get("GOZCU_YERLI", "1") != "0"
+        self.boru = os.environ.get("GOZCU_BORU", "1") != "0"
+        self.tam_kare = os.environ.get("GOZCU_TAM_KARE", "0") != "0"
+        self._havuz = None
+        self._model_havuzu = None  # iki oturum varken: iki kalıcı işçi iş parçacığı (bkz. _parcali_tespit)
+        self._bos_oturum = None    # işçilerin aldığı boş oturum kuyruğu: bir oturuma aynı anda tek iş parçacığı girer
+        # İki C7x çekirdeği (17 Aralık 2026): TIDL kullanılırken 2x2 kipinin boru hattı için İKİ oturum açılır
+        # (TIDL seçeneği core_number 1 ve 2, aynı yapıt klasörü); pencerelerin model çağrıları ikisine dağıtılır.
+        # Kartta ölçülen (AM67A, 1024x576 model): tek oturum 90,0 ms/çağrı, iki oturum birlikte çağrı başına etkili
+        # 52,0 ms; iki oturumun açılması 2,7 sn; iki oturum aynı girişte bit bit aynı çıktı.
+        # GOZCU_CEKIRDEK=1 tek oturuma döndürür (core_number verilmez; 17 Aralık öncesi davranış). İkinci oturum
+        # açılamaz, duman testinden geçemez ya da birinciyle aynı çıktıyı vermezse stderr'e nedeni yazılır ve tek
+        # oturumla devam edilir (cekirdek_neden); kare ortasında iki oturumlu yol istisna verirse de o kareden
+        # başlayarak tek oturuma düşülür (_parcali_tespit). Tam kare, z14 ve 2x2+z3 kiplerinde ve GOZCU_BORU=0 iken ikinci oturum
+        # hiç açılmaz. CPU'da da açılmaz; GOZCU_CEKIRDEK_CPU=2 yalnız iki oturumlu yolu kartsız sınamak içindir.
+        iki_oturum = kip == "2x2" and self.boru and os.environ.get("GOZCU_CEKIRDEK", "2").strip() != "1"
+        self.oturumlar = []
+        self.cekirdek_neden = None  # ikinci oturum istenip kullanılamadıysa nedeni
         self.secici = SahneSecici() if kip == "z14" else None
         self.boy_haritasi = BoyHaritasi() if kip == "2x2+z3" else None
+        self.ham_sakla = False  # True: tam kip, son karenin bastırma öncesi adaylarını son_ham'a yazar (parca_ekle için)
+        self.son_ham = None
 
         if cihaz not in ("oto", "tidl", "cpu"):
             raise ValueError(f"cihaz oto, tidl ya da cpu olmalı: {cihaz}")
@@ -258,29 +353,46 @@ class Tespitci:
                     "artifacts_folder": str(yapit_dizini),
                     "debug_level": 0,
                 }
-                try:
-                    oturum = ort.InferenceSession(
-                        model_yolu, sess_options=secenek,
-                        providers=["TIDLExecutionProvider", "CPUExecutionProvider"],
-                        provider_options=[tidl_secenek, {}])
-                    if "TIDLExecutionProvider" in oturum.get_providers():
-                        neden = duman_testi(oturum)  # ilk çıkarım: istisna / NaN / şekil / tümü sıfır -> CPU
-                        if neden is None:
-                            self.oturum = oturum
+                if iki_oturum:
+                    self.oturum, neden = _tidl_oturumu_ac(ort, model_yolu, secenek, dict(tidl_secenek, core_number=1))
+                    if self.oturum is None:
+                        # core_number seçeneği sorun çıkardıysa değerlendirme CPU'ya düşmesin: seçeneksiz yeniden dene
+                        self.cekirdek_neden = f"core_number=1 ile birinci oturum kullanılamadı: {neden}"
+                        iki_oturum = False
+                if self.oturum is None:
+                    self.oturum, neden = _tidl_oturumu_ac(ort, model_yolu, secenek, tidl_secenek)
+                if self.oturum is not None:
+                    self.oturumlar = [self.oturum]
+                    if iki_oturum:
+                        ikinci, neden2 = _tidl_oturumu_ac(ort, model_yolu, secenek, dict(tidl_secenek, core_number=2))
+                        if ikinci is not None:
+                            neden2 = oturum_farki(self.oturum, ikinci)
+                        if neden2 is None:
+                            self.oturumlar.append(ikinci)
                         else:
-                            neden = f"TIDL duman testi geçmedi: {neden}"
-                    else:
-                        neden = f"oturum açıldı ama TIDLExecutionProvider etkin değil ({oturum.get_providers()})"
-                except Exception as hata:  # noqa: BLE001  (kütüphane/yapıt hatası CPU'ya düşüşle karşılanır)
-                    neden = f"TIDL oturumu açılamadı: {type(hata).__name__}: {hata}"
+                            self.cekirdek_neden = f"ikinci oturum (core_number=2): {neden2}"
+                    if self.cekirdek_neden is not None:
+                        print(f"UYARI: ikinci C7x çekirdeği kullanılamıyor, tek TIDL oturumuyla devam ediliyor. "
+                              f"Neden: {self.cekirdek_neden}", file=sys.stderr, flush=True)
             if neden is not None:
                 if cihaz == "tidl":
                     raise RuntimeError(f"TIDL istendi ama kullanılamıyor: {neden}")
                 print(f"UYARI: TIDL kullanılamıyor, CPU'ya düşülüyor. Neden: {neden}", file=sys.stderr, flush=True)
                 self.tidl_neden = neden
         if self.oturum is None:
+            self.cekirdek_neden = None
             self.oturum = ort.InferenceSession(model_yolu, sess_options=secenek,
                                                providers=["CPUExecutionProvider"])
+            self.oturumlar = [self.oturum]
+            if kip == "2x2" and self.boru and os.environ.get("GOZCU_CEKIRDEK_CPU", "1").strip() == "2":
+                # Gizli sınama anahtarı: iki oturumlu yolu CPU'da çalıştırır (hız kazancı beklenmez; bellek 2 kat)
+                try:
+                    self.oturumlar.append(ort.InferenceSession(model_yolu, sess_options=secenek,
+                                                               providers=["CPUExecutionProvider"]))
+                except Exception as hata:  # noqa: BLE001
+                    self.cekirdek_neden = f"ikinci CPU oturumu açılamadı: {type(hata).__name__}: {hata}"
+                    print(f"UYARI: ikinci oturum kullanılamıyor, tek oturumla devam ediliyor. Neden: "
+                          f"{self.cekirdek_neden}", file=sys.stderr, flush=True)
         self.saglayicilar = self.oturum.get_providers()
         self.hizlandirici = "TIDLExecutionProvider" in self.saglayicilar
         giris = self.oturum.get_inputs()[0]
@@ -291,6 +403,27 @@ class Tespitci:
         self.siniflar = {int(k): v for k, v in json.loads(ust.get("siniflar", '{"0": "tasit", "1": "insan"}')).items()}
         self.bire_cok = json.loads(ust.get("uc", '"ham6"')) == "ham6m"  # bire-çok baş: NMS gerekir
         self.cikis_adlari = [c.name for c in self.oturum.get_outputs()]
+
+    @property
+    def cekirdek_sayisi(self) -> int:
+        """Geçerli kipte model çağrılarının dağıtıldığı oturum sayısı (TIDL'de C7x çekirdeği): 2 yalnız iki oturum
+        açıksa ve boru hatlı parçalı yol kullanılıyorsa; tam kare, z14, 2x2+z3 ve CPU'da 1."""
+        return len(self.oturumlar) if (self.parca >= 2 and self.boru and self._hizli_yol()) else 1
+
+    def kapat(self):
+        """İş parçacığı havuzlarını kapatır (boştaki işçiler çıkar). Çağrılmasa da havuzlar nesne çöpe gidince ve
+        yorumlayıcı kapanırken kendiliğinden kapanır; işçiler iş beklerken süreci asılı tutmaz."""
+        for ad in ("_havuz", "_model_havuzu"):
+            havuz = getattr(self, ad, None)
+            if havuz is not None:
+                setattr(self, ad, None)
+                havuz.shutdown(wait=False)
+
+    def __del__(self):
+        try:
+            self.kapat()
+        except Exception:  # noqa: BLE001  (yorumlayıcı kapanırken modüller boşalmış olabilir)
+            pass
 
     def kipi_degistir(self, kip: str):
         """Çalışırken kip değiştirir (ör. CPU'da süre sınırı aşılacaksa 2x2 -> tam). Harita/seçici sıfırdan başlar."""
@@ -304,9 +437,27 @@ class Tespitci:
     def calistir(self, tensor: np.ndarray):
         return self.oturum.run(self.cikis_adlari, {self.giris_adi: tensor})
 
+    def _hizli_yol(self) -> bool:
+        """Hız anahtarları (yerli pencere, boru hattı, tam karesiz) yalnız 2x2 kipinde ve onun kademeli yolunda
+        (kip "tam" iken parca_ekle) geçerlidir; z14 ve 2x2+z3 kipleri eski davranışı korur."""
+        return self.kip not in ("z14", "2x2+z3")
+
     def _parca_pencereleri(self, w: int, h: int):
         """n x n örtüşen parça: (x0, y0, x1, y1). Komşu parçalar 'ortusme' oranında üst üste biner."""
         n, o = self.parca, self.ortusme
+        if (n == 2 and self.yerli_pencere and self._hizli_yol() and
+                1.70 * self.gen <= w <= 1.95 * self.gen and 1.70 * self.yuk <= h <= 1.95 * self.yuk):
+            # Küçültmesiz pencere: boyut = ağ girişi, kare kenarlarına yaslı. 1920x1080'de 1024x576, örtüşme 128 x 72 px
+            # (0,2 örtüşmede 1067x600 pencere 0,96 oranında küçültülüyordu). harf_kutusu bu boyutta boyutlandırma yapmaz.
+            # Koşul: komşu pencereler pencerenin %5-%30'u kadar örtüşsün (kare, ağ girişinin 1,70-1,95 katı). Bu
+            # aralıkta eski yolun ölçeği 0,92-1,06'dır, yani yerli pencere yalnız küçük bir yeniden örneklemeyi atlar.
+            # Aralığın dışında (1280x720, 3280x1845, 4:3, ağ girişinden küçük kare, başka giriş boylu model) eski
+            # örtüşmeli pencereler aynen kullanılır; orada yerli kırpım ölçeği değiştirirdi (ör. 1280x720'de 1,44 kat
+            # büyütme yerine 1,0 ve %75 örtüşme) ve ölçülmedi.
+            for y0 in (0, h - self.yuk):
+                for x0 in (0, w - self.gen):
+                    yield x0, y0, x0 + self.gen, y0 + self.yuk
+            return
         pw, ph = w / (n - (n - 1) * o), h / (n - (n - 1) * o)
         for i in range(n):
             for j in range(n):
@@ -330,8 +481,10 @@ class Tespitci:
         return kutular, puanlar, siniflar
 
     def _sure_sozlugu(self, t0: float, cikarim: int) -> dict:
-        """Parçalı kiplerin süreleri (ms). model_ms yalnız model çağrılarının toplamıdır; ön işleme pencerelerin
-        küçültmesi, son işleme kutu çözme + parça süzme + birleştirme (NMS) ve kalan her şeydir."""
+        """Parçalı kiplerin süreleri (ms). model_ms tek oturumda model çağrılarının toplamıdır; iki oturumlu yolda
+        (cekirdek_sayisi 2) çağrılar üst üste bindiği için model AŞAMASININ DUVAR SAATİ süresidir (en az bir model
+        çağrısının sürdüğü süre), çağrı sürelerinin toplamı DEĞİLDİR. Ön işleme pencerelerin küçültmesi, son işleme
+        kutu çözme + parça süzme + birleştirme (NMS) ve kalan her şeydir. cikarim = model çağrısı sayısı."""
         t = (time.perf_counter() - t0) * 1e3
         on, model = self._pencere_sure[0] * 1e3, self._pencere_sure[1] * 1e3
         return {"on_isleme_ms": on, "model_ms": model, "son_isleme_ms": max(t - on - model, 0.0), "toplam_ms": t,
@@ -365,16 +518,166 @@ class Tespitci:
             kutular[:, [1, 3]] = np.clip(kutular[:, [1, 3]], 0, h)
         return kutular, puanlar, siniflar
 
-    def _parcali_tespit(self, bgr, esik, en_cok, on_sinir, iou_esigi=0.5, kenar=2.0):
-        """Tam kare + n x n parça; parça kenarına değen (kesilmiş) kutular atılır, kalanlar NMS ile birleşir."""
+    def _parcali_tespit(self, bgr, esik, en_cok, on_sinir, iou_esigi=0.5, kenar=2.0, tam=None):
+        """Tam kare + n x n parça; parça kenarına değen (kesilmiş) kutular atılır, kalanlar NMS ile birleşir.
+        tam verilirse tam kare yeniden çalıştırılmaz, bu adaylar kullanılır (parca_ekle)."""
         t0 = time.perf_counter()
         self._pencere_sure = [0.0, 0.0, 0.0]
         h, w = bgr.shape[:2]
-        parcalar = [self._tek_pencere(bgr, esik)]
-        for x0, y0, x1, y1 in self._parca_pencereleri(w, h):
-            parcalar.append(self._parca_tespit(bgr, x0, y0, x1, y1, esik, kenar))
+        pencereler = list(self._parca_pencereleri(w, h))
+        hizli = self._hizli_yol()
+        tam_kare = self.tam_kare or not hizli  # z14 / 2x2+z3: tam kare her zaman
+        if not tam_kare:
+            tam = None  # kademeli yol (parca_ekle): tam kare adayları kullanılmaz, sonuç 2x2 kipiyle aynı kalır
+        tam_calis = tam is None and tam_kare
+        cift = None
+        if self.boru and hizli and len(self.oturumlar) > 1:
+            try:
+                cift = self._cift_oturum_boru(bgr, pencereler, tam_calis, esik, kenar)
+            except Exception as hata:  # noqa: BLE001
+                # İki oturumlu yol kare ortasında istisna verdi (ör. ikinci C7x çekirdeği): değerlendirme durmasın.
+                # Bu kare aşağıda tek oturumla (birinci oturum) baştan işlenir, sonraki kareler de tek oturumla
+                # sürer (kalıcı düşüş; cekirdek_sayisi 1 olur). Kutular tek oturumlu yolla aynıdır. Bu karenin
+                # toplam_ms'i başarısız denemeyi de içerir. Hata veren birinci oturumsa aşağıdaki yol da hata verir
+                # ve hata yukarı çıkar (eski davranış). Donma ve süreç çökmesi burada yakalanamaz: degerlendir.sh
+                # ön denemesi onun içindir.
+                self.cekirdek_neden = f"kare ortasında hata: {type(hata).__name__}: {hata}"
+                print(f"UYARI: iki oturumlu yol hata verdi, bu kareden başlayarak tek oturumla devam ediliyor. Neden: "
+                      f"{self.cekirdek_neden}", file=sys.stderr, flush=True)
+                self.oturumlar = self.oturumlar[:1]
+                self._pencere_sure = [0.0, 0.0, 0.0]
+        if not (self.boru and hizli):
+            parcalar = [self._tek_pencere(bgr, esik)] if tam_calis else ([tam] if tam is not None else [])
+            for x0, y0, x1, y1 in pencereler:
+                parcalar.append(self._parca_tespit(bgr, x0, y0, x1, y1, esik, kenar))
+        elif cift is not None:
+            sonuc = cift
+            parcalar = ([sonuc[-1]] if tam_calis else ([tam] if tam is not None else [])) + sonuc[:len(pencereler)]
+        else:
+            # Boru hattı: bütün pencerelerin ön işlemesi havuza verilir, sırayla tüketilir. Model çağrısı (C7x) GIL'i
+            # bıraktığı için sonraki pencere o sırada A53'te hazırlanır. Ucuz pencereler önce, tam kare (en pahalı
+            # küçültme) en sonda çalışır; parcalar listesi eski sırayla (tam kare başta) kurulur, sonuç değişmez.
+            if self._havuz is None:
+                self._havuz = ThreadPoolExecutor(2)
+            sira = pencereler + ([(0, 0, w, h)] if tam_calis else [])
+            isler = [self._havuz.submit(self._hazirla, bgr[y0:y1, x0:x1]) for x0, y0, x1, y1 in sira]
+            sonuc = []
+            try:
+                for no, ((x0, y0, x1, y1), isi) in enumerate(zip(sira, isler)):
+                    tb = time.perf_counter()
+                    tensor, oran, sol, ust = isi.result()  # ön işleme hata verdiyse burada yeniden yükselir
+                    t1 = time.perf_counter()
+                    ciktilar = self.calistir(tensor)
+                    t2 = time.perf_counter()
+                    sonuc.append(self._pencere_coz(ciktilar, oran, sol, ust, x0, y0, x1, y1, w, h, esik, kenar,
+                                                   no < len(pencereler)))
+                    # ön işleme = ana iş parçacığının tensörü BEKLEDİĞİ süre (duvar saati); modelin gölgesinde yapılan
+                    # ön işleme model_ms'in içindedir. on + model + son = toplam_ms (duvar saati) eşitliği korunur.
+                    ps = self._pencere_sure
+                    ps[0] += t1 - tb; ps[1] += t2 - t1; ps[2] += time.perf_counter() - t2
+            finally:
+                # Hata (model/ön işleme istisnası, Ctrl+C) olursa bekleyen işler iptal edilir, çalışan iş beklenir:
+                # tespit() döndükten sonra hiçbir iş parçacığı bgr'ye (çağıranın yeniden kullanabileceği tampon) dokunmaz.
+                for isi in isler:
+                    isi.cancel()
+                for isi in isler:
+                    if not isi.cancelled():
+                        isi.exception()
+            parcalar = ([sonuc[-1]] if tam_calis else ([tam] if tam is not None else [])) + sonuc[:len(pencereler)]
         kutular, puanlar, siniflar = self._birlestir(parcalar, w, h, en_cok, on_sinir, iou_esigi)
         return kutular, puanlar, siniflar, self._sure_sozlugu(t0, len(parcalar))
+
+    def _pencere_coz(self, ciktilar, oran, sol, ust, x0, y0, x1, y1, w, h, esik, kenar, parca_mi):
+        """Boru hattında bir pencerenin model çıktısını özgün piksele çözer; parçaysa (tam kare değilse) parça
+        kenarına değen (kesilmiş) kutular atılır."""
+        k, p, s = coz(ciktilar, self.adimlar, esik)
+        if len(k):
+            k[:, [0, 2]] = (k[:, [0, 2]] - sol) / oran + x0
+            k[:, [1, 3]] = (k[:, [1, 3]] - ust) / oran + y0
+            if parca_mi:
+                ic = (((k[:, 0] > x0 + kenar) | (x0 == 0)) & ((k[:, 2] < x1 - kenar) | (x1 == w)) &
+                      ((k[:, 1] > y0 + kenar) | (y0 == 0)) & ((k[:, 3] < y1 - kenar) | (y1 == h)))
+                k, p, s = k[ic], p[ic], s[ic]
+        return k, p, s
+
+    def _model_isi(self, isi, dur):
+        """İşçi iş parçacığında çalışır: pencerenin tensörünü bekler, kuyruktan boş oturumu alır, modeli çalıştırır
+        ve oturumu geri bırakır. İşçi sayısı = oturum sayısı olduğundan kuyruk hiç boş kalmaz ve bir oturuma aynı anda
+        iki iş parçacığı girmez. Döndürür: (çıktılar, oran, sol, üst, çağrı başlangıcı, çağrı bitişi)."""
+        tensor, oran, sol, ust = isi.result()  # ön işleme hata verdiyse burada yeniden yükselir
+        if dur.is_set():  # kare bırakıldı (başka pencere hata verdi): boşuna model çağrısı yapma
+            raise RuntimeError("kare bırakıldı")
+        oturum = self._bos_oturum.get()
+        try:
+            t1 = time.perf_counter()
+            ciktilar = oturum.run(self.cikis_adlari, {self.giris_adi: tensor})
+            t2 = time.perf_counter()
+        finally:
+            self._bos_oturum.put(oturum)
+        return ciktilar, oran, sol, ust, t1, t2
+
+    def _cift_oturum_boru(self, bgr, pencereler, tam_calis, esik, kenar):
+        """Boru hattının iki oturumlu (iki C7x çekirdeği) biçimi. Ön işleme tek oturumlu yoldaki gibi _havuz'da
+        yapılır; model çağrıları iki kalıcı işçiye (_model_havuzu) pencere sırasıyla verilir, her işçi tensörü hazır
+        olan sıradaki pencereyi boştaki oturumda çalıştırır. Çıktılar ana iş parçacığında PENCERE SIRASIYLA çözülür:
+        döndürülen liste tek oturumlu yolun 'sonuc' listesiyle aynı sıradadır (pencereler, varsa en sonda tam kare),
+        birleştirme/NMS girdisi ve dolayısıyla kutular bit bit aynıdır; yalnız süre değişir.
+        Süre: model = en az bir model çağrısının sürdüğü DUVAR SAATİ süresi (üst üste binen çağrılar bir kez sayılır;
+        çağrı sürelerinin toplamı değil); ön işleme = ilk çağrıdan önceki ve çağrılar arasındaki modelsiz bekleme.
+        on + model + son = toplam_ms (duvar saati) eşitliği korunur."""
+        h, w = bgr.shape[:2]
+        if self._havuz is None:
+            self._havuz = ThreadPoolExecutor(2)
+        if self._model_havuzu is None:
+            self._bos_oturum = queue.SimpleQueue()
+            for oturum in self.oturumlar:
+                self._bos_oturum.put(oturum)
+            self._model_havuzu = ThreadPoolExecutor(len(self.oturumlar))
+        sira = pencereler + ([(0, 0, w, h)] if tam_calis else [])
+        dur = threading.Event()
+        tb = time.perf_counter()
+        isler = [self._havuz.submit(self._hazirla, bgr[y0:y1, x0:x1]) for x0, y0, x1, y1 in sira]
+        model_isleri = [self._model_havuzu.submit(self._model_isi, isi, dur) for isi in isler]
+        sonuc, araliklar = [], []
+        try:
+            for no, ((x0, y0, x1, y1), isi) in enumerate(zip(sira, model_isleri)):
+                ciktilar, oran, sol, ust, t1, t2 = isi.result()  # işçideki hata burada yeniden yükselir
+                araliklar.append((t1, t2))
+                sonuc.append(self._pencere_coz(ciktilar, oran, sol, ust, x0, y0, x1, y1, w, h, esik, kenar,
+                                               no < len(pencereler)))
+        finally:
+            # Hata (model/ön işleme istisnası, Ctrl+C) olursa bekleyen işler iptal edilir, çalışanlar beklenir:
+            # tespit() döndükten sonra hiçbir iş parçacığı bgr'ye ya da oturumlara dokunmaz, oturumlar kuyruğa dönmüştür.
+            dur.set()
+            for isi in model_isleri + isler:
+                isi.cancel()
+            for isi in model_isleri + isler:
+                if not isi.cancelled():
+                    isi.exception()
+        model = _birlesik_sure(araliklar)
+        self._pencere_sure[0] += max(max(t2 for _, t2 in araliklar) - tb - model, 0.0)
+        self._pencere_sure[1] += model
+        return sonuc
+
+    def _hazirla(self, bgr):
+        """Bir pencerenin ön işlemesi (iş parçacığında çalışır): harf kutusu + tensör."""
+        tuval, oran, sol, ust = harf_kutusu(bgr, self.yuk, self.gen)
+        return tensore(tuval), oran, sol, ust
+
+    def parca_ekle(self, bgr, tam_ham, esik: float, en_cok: int = 300, n: int = 2, on_sinir: int = 3000):
+        """Tam kipte ham_sakla=True ile alınmış adaylara (son_ham) n x n parçayı ekler: n*n çıkarım. Sonuç, aynı
+        karede 2x2 kipinin tespit() çıktısıyla aynıdır (degerlendir.py'nin kademeli süre koruması bunu kullanır).
+        Tam kare kapalıyken (GOZCU_TAM_KARE=0, varsayılan) 2x2 kipi tam kare adaylarını kullanmadığı için burada da
+        tam_ham kullanılmaz; sonuç yalnız n x n parçadan gelir."""
+        onceki = self.parca
+        self.parca = n
+        try:
+            kutular, puanlar, siniflar, sure = self._parcali_tespit(bgr, esik, en_cok, max(on_sinir, 3000), tam=tam_ham)
+            if not self.tam_kare and self._hizli_yol():
+                sure["cikarim"] += 1  # tam kare adayları kullanılmadı ama o çıkarım ilk geçişte yapıldı: kare başına n*n + 1
+            return kutular, puanlar, siniflar, sure
+        finally:
+            self.parca = onceki
 
     def sahne_sifirla(self):
         """Z14 / 2x2+z3 kipinde boy haritasını siler (kamera oynadıysa ya da sahne değiştiyse çağrılır)."""
@@ -392,7 +695,7 @@ class Tespitci:
         t0 = time.perf_counter()
         puanlar = self.boy_haritasi.kare(kutular, puanlar, siniflar, w, h)
         if esik > ic_esik:
-            m = puanlar >= esik
+            m = (puanlar >= esik) | (np.asarray(siniflar) != 1)  # Z3 yalnız insanı yeniden puanlar; taşıt ic_esik'te (0,379^(1/0,7) = 0,25) kalır
             kutular, puanlar, siniflar = kutular[m], puanlar[m], siniflar[m]
         t = (time.perf_counter() - t0) * 1e3
         sure["son_isleme_ms"] += t
@@ -432,6 +735,12 @@ class Tespitci:
         ciktilar = self.calistir(tensor)
         t2 = time.perf_counter()
         kutular, puanlar, siniflar = coz(ciktilar, self.adimlar, esik)
+        if self.ham_sakla:  # _tek_pencere ile aynı işlem: özgün piksele çevrilmiş, kırpılmamış adaylar
+            hk = kutular.copy()
+            if len(hk):
+                hk[:, [0, 2]] = (hk[:, [0, 2]] - sol) / oran
+                hk[:, [1, 3]] = (hk[:, [1, 3]] - ust) / oran
+            self.son_ham = (hk, puanlar.copy(), siniflar.copy())
         if self.bire_cok:
             if len(puanlar) > on_sinir:  # bastırmadan önce en yüksek puanlı adaylarla sınırla (CPU süresi için)
                 ilk = np.argpartition(-puanlar, on_sinir)[:on_sinir]
@@ -462,14 +771,17 @@ def main() -> int:
     a.add_argument("--model", default=str(Path(__file__).resolve().parent.parent / "model" / "model.onnx"))
     a.add_argument("--yapitlar", default=str(Path(__file__).resolve().parent.parent / "model" / "yapitlar"))
     a.add_argument("--cihaz", choices=("oto", "tidl", "cpu"), default="oto")
-    a.add_argument("--kip", choices=KIPLER, default="2x2", help="tam: 1 çıkarım; 2x2: 5 çıkarım (varsayılan); z14: sahne seçici (denendi, tutmadı; önerilmez); "
+    a.add_argument("--kip", choices=KIPLER, default="2x2", help="tam: 1 çıkarım; 2x2: 4 çıkarım, GOZCU_TAM_KARE=1 ile 5 (varsayılan); z14: sahne seçici (denendi, tutmadı; önerilmez); "
                    "2x2+z3: 2x2 + boy haritası (ardışık kareler)")
-    a.add_argument("--esik", type=float, default=0.25)
+    a.add_argument("--esik", type=float, default=None,
+                   help="çıkış eşiği; verilmezse 0,250, --kip 2x2+z3 için insanda 0,25^0,7 ≈ 0,379 (docs/z3_kucultme.md, EK v9.23a, varsayılan değer, öneri değildir)")
     s = a.parse_args()
+    if s.esik is None:  # Z3 açıkken önsele uyan kutunun kararı 2x2 @0,25 ile aynı: p >= 0,25 <=> p^0,7 >= 0,25^0,7
+        s.esik = 0.25 ** 0.7 if s.kip == "2x2+z3" else 0.25
     yapit = s.yapitlar if s.yapitlar and Path(s.yapitlar).is_dir() else None
     t = Tespitci(s.model, yapit, s.cihaz, kip=s.kip)
     print(f"model: {Path(s.model).name}  kip: {t.kip}  giriş: {t.gen}x{t.yuk}  sağlayıcılar: {t.saglayicilar}  "
-          f"görüntü: {goruntu_kutuphanesi()}")
+          f"çekirdek: {t.cekirdek_sayisi}  görüntü: {goruntu_kutuphanesi()}")
     for yol in s.goruntuler:
         bgr = goruntu_oku(yol)
         if bgr is None:
