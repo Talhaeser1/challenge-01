@@ -1,0 +1,11 @@
+# Kart Linux'tur: betikler ve kod LF satır sonuyla saklanır (CRLF'li degerlendir.sh kartta "pipefail: invalid option" verir).
+*.sh   text eol=lf
+*.py   text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.txt  text eol=lf
+*.yaml text eol=lf
+*.csv  text eol=lf
+# Jüri test seti ve eski yapıtlar olduğu gibi kalır (orijinal veri).
+test-seti/** -text
+model/eski/** -text
