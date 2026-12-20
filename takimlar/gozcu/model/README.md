@@ -1,10 +1,9 @@
 # model/
 
-- `model.onnx` — YOLO26n, 2 sınıf (0 tasit, 1 insan), giriş `images` 1×3×736×1280 (RGB, 0–1), opset 17.
+- `model.onnx` — YOLO26n, 2 sınıf (0 tasit, 1 insan), giriş `images` 1×3×576×1024 (RGB, 0–1), opset 17.
   Çıkışlar: `kutu8, sinif8, kutu16, sinif16, kutu32, sinif32` (ham özellik haritaları; kutu çözme
   `src/tespit.py` içinde). Sınıf adları, adımlar ve giriş boyutu dosyanın üst verisinde yazılıdır.
-- `yapitlar/` — yeni model x86-64 Linux bilgisayarda (`training/derle_tidl.py`) derlenince buraya konacak (şu an yok;
-  TIDL derleyicisi kartta çalışmaz). Eski modelin derlemesi: `eski/yapitlar_gunduz/`. Derleme betiği yapıtların
+- `yapitlar/` — kaliteli modelin TIDL 16 bit derlemesi (x86-64 Linux'ta `training/derle_tidl.py` ile; TIDL derleyicisi kartta çalışmaz). Hızlı kip: `hizli/` (8 bit, uç çıktıları 16 bit). Eski modelin derlemesi: `eski/yapitlar_gunduz/`. Derleme betiği yapıtların
   yanına `model_ozeti.json` (derlenen ONNX'in adı ve SHA256'sı) yazar. `src/tespit.py` ve `src/canli_3280.py` bu özeti
   `model.onnx` ile karşılaştırır: özet yoksa ya da tutmazsa `CIHAZ=oto`'da uyarı yazıp CPU'da çalışır, `CIHAZ=tidl`'de
   hata verir (başka bir model için derlenmiş yapıtla sessizce yanlış sonuç üretilmesin diye).

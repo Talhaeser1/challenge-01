@@ -15,8 +15,9 @@ T3 Gemstone O1 kartında, `degerlendir.sh` ile aynı kod yolu (`src/degerlendir.
 MODEL_KIP=hizli bash takimlar/gozcu/degerlendir.sh     # hızlı kip; vermezseniz kaliteli kip çalışır
 ```
 
-- Hızlı kip modeli, kendi eğittiğimiz hafif modelin uzak (70 m) küçük insanlara ağırlık veren ek eğitimidir. Model seçimi jüri setinden bağımsız 87 karelik bir doğrulama kümesinde yapıldı (kartta: kaliteli 0,4323, hızlı 0,4360); jüri setine yalnız son ölçüm için bakıldı.
+- Hızlı kip modeli, kendi eğittiğimiz hafif modelin uzak (70 m) küçük insanlara ağırlık veren ek eğitimidir; ek eğitimde kaliteli modelin (karma5) ürettiği sözde etiketler de kullanıldı (öğretmen-öğrenci). Model seçimi jüri setinden bağımsız 87 karelik bir doğrulama kümesinde yapıldı (kartta: kaliteli 0,4323, hızlı 0,4360); jüri setine yalnız son ölçüm için bakıldı.
 - İki küme de küçük (87 ve 100 kare); bu boyutta ±0,03'lük oynama olağandır. Hızlı ve kaliteli kip arasındaki 0,013'lük fark bu oynamanın içindedir.
+- Temiz kurulum: kod deposu sıfırlanmış bir karta `git archive` paketiyle kuruldu, `degerlendir.sh` ile iki kip yeniden ölçüldü; 87 karelik doğrulama kümesinde sonuçlar önceki kart ölçümleriyle birebir aynı çıktı (hızlı 0,436 / 12,34 kare/sn, kaliteli 0,4323 / 4,33 kare/sn, ikisinde de `hizlandirici_kullanildi: 1`).
 - Bu bölümün altındaki sayılar 12–13 Aralık'ta bilgisayarda (CPU, float ONNX) ve önceki model dosyasıyla alınmıştır; kart sonuçlarının yerini tutmaz.
 
 ## Ne yaptık: doğruluk merdiveni
@@ -44,7 +45,7 @@ Arama-kurtarma alanını yüksek açıdan gören sabit bir kamerada küçük gö
 
 - Kart: T3 Gemstone O1 (TI AM67A), T3 Gemstone OS Minimal v2026.1.
 - Kamera: karta bağlanan sabit konumlu kamera (IMX219, 3280×2464 kipi, ortadan 16:9 kırpım 3280×1845); yarışma sunumunda canlı çevre görüntüsü kullanılacak.
-- Kart henüz elimizde değil. Canlı görüntü, kart üstü tespit çıktısı ve düzenek fotoğrafı yok; kartta yapılacak ölçümlerin tamamı aşağıdaki "Kartta ölçülecekler" tablosunda.
+- Kart ölçümleri en üstteki "Kartta ölçüm (19 Aralık 2026)" bölümündedir (uzaktan erişimli kart). Demo videosu kartta işlendi.
 
 ## Kurulum ve çalıştırma
 
@@ -105,12 +106,12 @@ Kartın CSI kamerası için `src/canli_3280.py`, USB kamera için `src/canli.py`
 Teslim modeli kendi eğittiğimiz **karma5**'tir.
 
 
-- **Mimari:** Ultralytics YOLO26n, 2 sınıf (0 = taşıt, 1 = insan), 1280×736 giriş, 2.389.978 parametre (Conv+BN birleşik, Ultralytics özeti). Model ham özellik haritaları üretir; kutu çözme `src/tespit.py` içinde yapılır.
+- **Mimari:** Ultralytics YOLO26n, 2 sınıf (0 = taşıt, 1 = insan), 1024×576 giriş (teslim ONNX'i; eğitim 1280), 2.389.978 parametre (Conv+BN birleşik, Ultralytics özeti). Model ham özellik haritaları üretir; kutu çözme `src/tespit.py` içinde yapılır.
 - **Biçim:** ONNX opset 17 (`model/model.onnx`). Ayrıntı: `model/README.md`.
 - **Eğitim zinciri:** COCO ile önceden eğitilmiş YOLO26n aşamalı olarak ince ayarlandı: VisDrone-DET gündüz → VisDrone + Okutama-Action (eski teslim modeli) → NOMAD → karma5. Dört aşamanın ayarları `training/egit_yolo26n.py` içinde (aşama 4 = karma5).
 - **karma5 verisi:** 48.834 satırlık eğitim listesi (46.857 tekil kare, 141.783 insan kutusu): VisDrone-DET, Okutama-Action, NOMAD, Tulpar TRAIN, TEKNOFEST HYZ 2025 oturum kareleri ve takımın elle etiketlediği TEKNOFEST 2026 örnek videosu. Tam kareler (1280'e küçültülmüş) ve 4K karelerden kartın 2×2 geometrisiyle kesilen parçalar birlikte. Kaynak bazında satır/kare sayıları ve lisans durumu: `model/README.md`. Sınıflar taşıt/insan olarak birleştirildi. Veri depoda paylaşılmıyor.
 - **Eğitim ayarları (karma5):** başlangıç NOMAD aşamasının ağırlığı, giriş 1280, AdamW, öğrenme oranı 0,0003, warmup 1, yığın 6, ölçek artırımı 0,3, en çok 300 tur ve erken durdurma (sabır 20); doğrulamada en iyi tur seçildi (doğrulama mAP50 0,686). Değerler ağırlık dosyasının eğitim kaydından okundu. Not: 1. aşama (VisDrone) erken durdurmasız, sabit 40 turdur. Tek ekran kartlı bilgisayarda eğitildi. Betikler: `training/egit_yolo26n.py` (YOLO26n), `training/yolox/` (YOLOX yedeği); dönüştürme ve derleme `training/` altında.
-- **Çözünürlük:** eğitim 1280. Kartta bakılan kare 3280×1845: tam kare ×0,39, 2×2 parça ×0,70 küçültülerek modele girer.
+- **Çözünürlük:** eğitim 1280, teslim ONNX girişi 1024×576. 1920×1080 karede 2×2 pencereler küçültülmeden, ağ girişi boyunda kırpılır (128×72 px örtüşme); daha büyük karelerde (ör. 3280×1845) pencereler küçültülerek girer.
 - **Metrik seçimi:** mAP@0.5. Küçük nesnelerde birkaç piksellik konum farkı IoU'yu belirgin etkileyebildiği için 0,5 IoU eşiği seçildi. Sınıf bazında AP, her sınıfın etiket sayısı ve 0,25 çalışma eşiğinde kesinlik/duyarlılık da `sonuc.json`'a yazılır.
 - **Eşik politikası:** mAP, puan eşiğinden bağımsızdır (tespitler 0,001 eşiğinde alınır, eğri bütünüyle hesaplanır). 0,25 yalnız kesinlik/duyarlılık için sabit bir raporlama noktasıdır; bir doğrulama kümesinde eşik taranarak seçilmedi. Ultralytics'in tahmin varsayılanıyla aynı değerdir (`ultralytics/cfg/default.yaml`, 8.4.220: predict 0,25). Bedeli: jüri test setinde 0,25'te tam kare kesinlik 0,4675 / duyarlılık 0,3495, 2×2 kesinlik 0,3264 / duyarlılık 0,4563 (parçalar ek doğru tespitle birlikte ek yanlış alarm da getirir). Kartta canlı kullanım için eşik ayrıca seçilmelidir.
 - **OpenCV olmadan:** Kart imajında (t3-gem-o1-edgeai 11.0) OpenCV'nin hazır gelip gelmediğini depodaki yarışma belgelerinden doğrulayamadık (şablonun `requirements.txt`'i `opencv-python-headless`'i yalnız örnek satır olarak verir). Bu yüzden `src/tespit.py` ve `src/degerlendir.py` cv2 yoksa Pillow ile çalışır: okuma `Image.open`, küçültme BOX (alan ortalaması), büyütme BILINEAR, NMS numpy. `kurulum.sh` ikisi de yoksa açık hata verir. Ölçüm (bilgisayar, CPU, float, jüri test seti 100 kare; Pillow yolu `GOZCU_CV2=0` ile zorlandı; OpenCV 5.1.0, Pillow 13.0.0):
@@ -126,7 +127,7 @@ Teslim modeli kendi eğittiğimiz **karma5**'tir.
 
 ## Sonuçlar
 
-Özet tablo en üstteki doğruluk merdivenidir. Aşağıda her adımın ayrıntısı, Z3 ölçümü, kartta ölçülecekler ve tutmayan denemeler var. Sayıların tamamı bilgisayar ölçümüdür (kart henüz yok).
+Özet tablo en üstteki doğruluk merdivenidir. Aşağıda her adımın ayrıntısı, Z3 ölçümü, kartta ölçülecekler ve tutmayan denemeler var. Bu bölümdeki sayılar 12–13 Aralık'ta bilgisayarda alınmıştır; kart ölçümleri en üstteki bölümdedir.
 
 ### 2×2 tarama: uzak küçük insan için
 
@@ -260,7 +261,7 @@ Hata analizimiz kaçırılan kişilerin çoğunun küçük olduğu için değil,
 
 ## Demo videosu
 
-Demo videosu kart geldikten sonra kesintisiz tek çekimle (30–90 sn) kaydedilecek ve bağlantısı buraya eklenecek. Çekim akışı `docs/demo_senaryosu.md` dosyasındadır.
+Demo videosu: (bağlantı eklenecek). Okul penceresinden telefonla çekilen, eğitimde kullanılmayan 1920×1080 bir video, T3 Gemstone kartında her karesi işlenerek kutulandı (kaliteli kip, 2×2 pencere + tam kare taraması, puan eşiği 0,50). Video gerçek zamanlı değildir: kart her kareyi işledi, video bu karelerden oluşturuldu. Kartta görülen zayıf yan: kırmızı bir çöp kovası kısa süre insan sanılıyor; eşik analizinde daha yüksek eşik gerçek insanları da sildiği için 0,50 seçildi.
 
 ## Bu yarışmadaki katkı
 
