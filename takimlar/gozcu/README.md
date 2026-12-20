@@ -261,7 +261,7 @@ Hata analizimiz kaçırılan kişilerin çoğunun küçük olduğu için değil,
 
 ## Demo videosu
 
-Demo videosu: (bağlantı eklenecek). Okul penceresinden telefonla çekilen, eğitimde kullanılmayan 1920×1080 bir video, T3 Gemstone kartında her karesi işlenerek kutulandı (kaliteli kip, 2×2 pencere + tam kare taraması, puan eşiği 0,50). Video gerçek zamanlı değildir: kart her kareyi işledi, video bu karelerden oluşturuldu. Kartta görülen zayıf yan: kırmızı bir çöp kovası kısa süre insan sanılıyor; eşik analizinde daha yüksek eşik gerçek insanları da sildiği için 0,50 seçildi.
+Demo videosu: https://youtu.be/zZBf-V3lbwE (74,5 sn, altyazılı, liste dışı). Okul penceresinden telefonla çekilen, eğitimde kullanılmayan 1920×1080 bir video, T3 Gemstone kartında her karesi işlenerek kutulandı (kaliteli kip, 2×2 pencere + tam kare taraması, puan eşiği 0,50). Video gerçek zamanlı değildir: kart her kareyi işledi, video bu karelerden oluşturuldu. Kartta görülen zayıf yan: kırmızı bir çöp kovası kısa süre insan sanılıyor; eşik analizinde daha yüksek eşik gerçek insanları da sildiği için 0,50 seçildi.
 
 ## Bu yarışmadaki katkı
 
