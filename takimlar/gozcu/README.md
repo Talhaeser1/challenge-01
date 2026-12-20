@@ -2,6 +2,8 @@
 
 Gözcü, T3 Gemstone O1 kartına bağlı, yüksekten bakan sabit bir kamerada insan ve taşıt arar. Arama-kurtarma alanında insanlar çoğu zaman uzakta ve küçüktür. Bu yüzden üç şey yaptık: (1) yüksekten bakan görüntüye uygun bir modeli kendimiz eğittik, (2) kareyi tam kare + 2×2 parça olarak tarayıp uzak küçük insanı büyüttük, (3) kamera sabit olduğu için sahneden "bu satırda bir insan kaç piksel olur" bilgisini çalışırken öğrenip tespit puanını buna göre düzelten, eğitim gerektirmeyen bir boy haritası (Z3) ekledik. İHA/drone görüntüleri yalnız hedef kullanım alanını ve eğitim verisinin bir kısmını tanımlar; yarışma düzeneği drone değildir.
 
+**Demo videosu:** https://youtu.be/zZBf-V3lbwE (kendi çekimimiz, her karesi T3 Gemstone kartında işlendi; ayrıntı: aşağıda "Demo videosu" bölümü)
+
 ## Kartta ölçüm (19 Aralık 2026): iki kip
 
 T3 Gemstone O1 kartında, `degerlendir.sh` ile aynı kod yolu (`src/degerlendir.py`), jüri test seti (`test-seti/`, 100 kare), 2×2 kip (4 pencere), iki C7x çekirdeği, TIDL hızlandırıcı açık (`hizlandirici_kullanildi: 1`):
